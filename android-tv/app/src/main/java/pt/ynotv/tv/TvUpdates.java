@@ -34,7 +34,7 @@ import okhttp3.Response;
 
 /** Only the fork's public release feed is used. No provider data or player requests. */
 final class TvUpdates {
-    static final String RELEASES = "https://github.com/Skolastico/ynotv/releases/";
+    static final String RELEASES = "https://github.com/ps3iptv/ynotv/releases/";
     static final String FEED = RELEASES + "latest/download/latest.json";
     private static final long INTERVAL = TimeUnit.HOURS.toMillis(6);
     private static final int MAX_BYTES = 64 * 1024 * 1024;
@@ -47,6 +47,8 @@ final class TvUpdates {
     private Network.Operation current;
     private Release available;
     private long checkedAt;
+    private int prompted;
+    private boolean asked;
 
     static final class Release {
         final String version, url, hash;
@@ -74,7 +76,7 @@ final class TvUpdates {
         String hash = Network.text(tv, "sha256");
         String url = Network.text(tv, "url");
         if (!version.matches("[0-9]+[.][0-9]+[.][0-9]+") || !hash.matches("[0-9a-f]{64}")
-                || !url.equals(RELEASES + "download/v" + version + "/ynoTV-" + version + "-android-tv.apk"))
+                || !url.equals(RELEASES + "download/android-build-" + (code - 100) + "/app.apk"))
             throw new IOException("Invalid Android release");
         return new Release(version, code, url, hash);
     }
@@ -96,6 +98,18 @@ final class TvUpdates {
         ui.removeCallbacks(check);
         long age = System.currentTimeMillis() - checkedAt;
         ui.postDelayed(check, age >= 0 && age < INTERVAL ? INTERVAL - age : 5000L);
+    }
+
+    /** The user asked, so always answer. */
+    void checkNow() {
+        if (available != null) {
+            button.performClick();
+            return;
+        }
+        asked = true;
+        Toast.makeText(host, "Checking for updates…", Toast.LENGTH_SHORT).show();
+        ui.removeCallbacks(check);
+        check();
     }
 
     private void check() {
@@ -124,7 +138,18 @@ final class TvUpdates {
                     checkedAt = System.currentTimeMillis();
                     available = result;
                     button.setVisibility(result == null ? View.GONE : View.VISIBLE);
+                    // Offer each new build once, but never over a playing channel.
+                    boolean watching = host instanceof MainActivity && ((MainActivity) host).watching();
+                    if (result != null && !watching && (asked || prompted != result.code)) {
+                        prompted = result.code;
+                        button.performClick();
+                    } else if (asked && result == null) {
+                        Toast.makeText(host, "You have the latest version", Toast.LENGTH_LONG).show();
+                    }
+                } else if (asked) {
+                    Toast.makeText(host, "Could not check for updates", Toast.LENGTH_LONG).show();
                 }
+                asked = false;
                 ui.postDelayed(check, success ? INTERVAL : TimeUnit.MINUTES.toMillis(30));
             });
         });

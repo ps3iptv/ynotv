@@ -601,6 +601,8 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
         else toast(R.string.import_active);
     }
 
+    void checkForUpdate() { updates.checkNow(); }
+
     void openOnDemand() { startActivity(new android.content.Intent(this, StremioActivity.class)); }
 
     @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
@@ -643,7 +645,7 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
     @Override protected void onStart() {
         super.onStart();
         alerts.start();
-        // Upstream updater is off: its releases are signed for a different app.
+        if (!BuildConfig.DEBUG) updates.start();
         started = true;
         if (guideShowing()) guideScreen.resume();
         link.start();

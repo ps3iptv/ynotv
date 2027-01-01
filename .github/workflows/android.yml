@@ -42,4 +42,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp android-tv/app/build/outputs/apk/preview/app-preview.apk app.apk
-          gh release create "android-build-$GITHUB_RUN_NUMBER" app.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Android test build $GITHUB_RUN_NUMBER" --notes "Test build from $GITHUB_SHA. Includes TorrServer MatriX.153 (GPL-3.0), source at https://github.com/YouROK/TorrServer"
+          cat > latest.json <<JSON
+          {"version":"3.0.$GITHUB_RUN_NUMBER","android":{"versionCode":"$((100 + GITHUB_RUN_NUMBER))","sha256":"$(sha256sum app.apk | cut -d' ' -f1)","url":"https://github.com/$GITHUB_REPOSITORY/releases/download/android-build-$GITHUB_RUN_NUMBER/app.apk"}}
+          JSON
+          gh release create "android-build-$GITHUB_RUN_NUMBER" app.apk latest.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Android test build $GITHUB_RUN_NUMBER" --notes "Test build from $GITHUB_SHA. Includes TorrServer MatriX.153 (GPL-3.0), source at https://github.com/YouROK/TorrServer"
