@@ -527,9 +527,9 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
         if (data == null) findViewById(R.id.demo).requestFocus();
         else if (playing < 0) findViewById(R.id.manage).requestFocus();
         else if (group == Catalogue.HISTORY) {
-            Channel last = visible.get(playing);
+            Channel shown = visible.get(playing);
             visible = data.select(group, favorites, recent);
-            library.show(visible, group, query, visible.indexOf(last));
+            library.show(visible, group, query, visible.indexOf(shown));
         } else library.focus(playing);
         playing = -1;
         if (fromGuide) {
@@ -601,8 +601,6 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
         else toast(R.string.import_active);
     }
 
-    void checkForUpdate() { updates.checkNow(); }
-
     void openOnDemand() { startActivity(new android.content.Intent(this, StremioActivity.class)); }
 
     @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
@@ -645,7 +643,7 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
     @Override protected void onStart() {
         super.onStart();
         alerts.start();
-        if (!BuildConfig.DEBUG) updates.start();
+        // Upstream updater is off: its releases are signed for a different app.
         started = true;
         if (guideShowing()) guideScreen.resume();
         link.start();

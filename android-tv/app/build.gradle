@@ -10,10 +10,8 @@ android {
         applicationId 'pt.ynotv.combined'
         minSdk 23
         targetSdk 36
-        // Each GitHub build is newer than the last, so the app can update itself.
-        def build = (System.getenv('GITHUB_RUN_NUMBER') ?: '0') as int
-        versionCode 100 + build
-        versionName "3.0.${build}"
+        versionCode 11
+        versionName '2.8.0'
     }
 
     buildFeatures { buildConfig true }

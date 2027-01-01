@@ -95,7 +95,6 @@ final class GuideScreen {
         side(side, "On demand", v -> host.openOnDemand());
         side(side, "Sports", v -> host.sportsFromGuide());
         side(side, "Playlist &\nsettings", v -> host.sourceOptions());
-        side(side, "Update", v -> host.checkForUpdate());
         root.addView(side, new LinearLayout.LayoutParams(dp(tv ? 104 : 72), -1));
 
         LinearLayout left = column();
