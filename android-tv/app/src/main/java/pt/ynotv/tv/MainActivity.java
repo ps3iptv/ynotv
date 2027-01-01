@@ -542,7 +542,7 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
     @Override protected void onStart() {
         super.onStart();
         alerts.start();
-        if (!BuildConfig.DEBUG) updates.start();
+        // Upstream updater is off: its releases are signed for a different app.
         link.start();
         ui.post(tick);
         if (inCalendar()) calendar.open();

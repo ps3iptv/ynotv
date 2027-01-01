@@ -7,7 +7,7 @@ android {
     compileSdk 36
 
     defaultConfig {
-        applicationId 'pt.ynotv.tv'
+        applicationId 'pt.ynotv.combined'
         minSdk 23
         targetSdk 36
         versionCode 9
