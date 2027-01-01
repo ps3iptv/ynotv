@@ -13,6 +13,8 @@
             <Space android:layout_width="0dp" android:layout_weight="1" android:layout_height="1dp"/>
             <Button android:id="@+id/update_app" style="@style/Action" android:text="@string/update_app"
                 android:layout_marginEnd="9dp" android:visibility="gone" />
+            <Button android:id="@+id/vod" style="@style/Action" android:text="On demand"
+                android:layout_marginEnd="9dp"/>
             <Button android:id="@+id/sports" style="@style/Action" android:text="@string/sports"
                 android:layout_marginEnd="9dp"/>
             <LinearLayout android:id="@+id/tools" android:layout_width="wrap_content"

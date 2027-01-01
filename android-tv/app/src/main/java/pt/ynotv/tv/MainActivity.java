@@ -109,6 +109,8 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
         };
         findViewById(R.id.add).setOnKeyListener(welcomeButtons);
         findViewById(R.id.demo).setOnKeyListener(welcomeButtons);
+        findViewById(R.id.vod).setOnClickListener(v ->
+                startActivity(new android.content.Intent(this, StremioActivity.class)));
         findViewById(R.id.sports).setOnClickListener(v -> openCalendar());
         findViewById(R.id.sports).setOnKeyListener((v, key, ev) -> {
             if (ev.getAction() != KeyEvent.ACTION_DOWN || key != KeyEvent.KEYCODE_DPAD_DOWN) return false;
