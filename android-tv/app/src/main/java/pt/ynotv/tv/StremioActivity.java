@@ -376,7 +376,8 @@ public final class StremioActivity extends ComponentActivity {
                 settings();
             }, this::toast);
         })));
-        page.addView(button("Import from my Stremio account", v -> signIn()));
+        page.addView(button("Sign in to Stremio with a code (recommended)", v -> codeSignIn()));
+        page.addView(button("Sign in with email and password", v -> signIn()));
         page.addView(label("Installed add-ons (select one to remove it)", 16));
         load(client::addons, addons -> {
             for (StremioClient.Addon addon : addons)
@@ -388,6 +389,72 @@ public final class StremioActivity extends ComponentActivity {
                             settings();
                         }).show()));
         }, this::toast);
+    }
+
+    private void codeSignIn() {
+        toast("Getting a code…");
+        load(client::createCode, result -> {
+            String code = StremioClient.text(result, "code");
+            String link = StremioClient.text(result, "link");
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setGravity(Gravity.CENTER_HORIZONTAL);
+            box.setPadding(dp(20), dp(12), dp(20), 0);
+            ImageView qr = new ImageView(this);
+            box.addView(qr, new LinearLayout.LayoutParams(dp(180), dp(180)));
+            box.addView(label("Scan the square with your phone, or open:\n" + link
+                    + "\n\nCode: " + code + "\n\nSign in and approve. This screen then carries on by itself.", 16));
+            ScrollView holder = new ScrollView(this);
+            holder.addView(box);
+            AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Sign in to Stremio").setView(holder)
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Open link here", null).create();
+            dialog.show();
+            // Keep the dialog open while the browser is used.
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link)));
+                } catch (android.content.ActivityNotFoundException none) {
+                    toast("No browser here. Use your phone.");
+                }
+            });
+            showQr(qr, StremioClient.text(result, "qrcode"));
+            waitForApproval(dialog, code, 100);
+        }, this::toast);
+    }
+
+    private void showQr(ImageView view, String source) {
+        if (source.startsWith("data:image")) {
+            try {
+                byte[] bytes = android.util.Base64.decode(source.substring(source.indexOf(',') + 1),
+                        android.util.Base64.DEFAULT);
+                view.setImageBitmap(BitmapFactory.decodeByteArray(bytes, 0, bytes.length));
+            } catch (IllegalArgumentException unreadable) {
+                view.setVisibility(View.GONE);
+            }
+        } else poster(view, source);
+    }
+
+    private void waitForApproval(AlertDialog dialog, String code, int triesLeft) {
+        page.postDelayed(() -> {
+            if (!dialog.isShowing() || isDestroyed()) return;
+            if (triesLeft == 0) {
+                dialog.dismiss();
+                toast("The code timed out. Try again.");
+                return;
+            }
+            load(() -> {
+                String key = client.readCode(code);
+                return key.isEmpty() ? -1 : client.importWithKey(key);
+            }, count -> {
+                if (count < 0) waitForApproval(dialog, code, triesLeft - 1);
+                else {
+                    dialog.dismiss();
+                    toast("Imported " + count + " add-ons");
+                    settings();
+                }
+            }, error -> waitForApproval(dialog, code, triesLeft - 1));
+        }, 3000);
     }
 
     private void signIn() {

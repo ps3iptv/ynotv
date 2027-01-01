@@ -172,8 +172,28 @@ final class StremioClient {
         login.addProperty("type", "Login");
         login.addProperty("email", email);
         login.addProperty("password", password);
+        login.addProperty("facebook", false);
         String key = text(post("login", login), "authKey");
         if (key.isEmpty()) throw new IOException("Sign in failed");
+        return importWithKey(key);
+    }
+
+    private static final String LINK = "https://link.stremio.com/api/v2/";
+
+    /** A one-time code the user approves on Stremio's own website. */
+    JsonObject createCode() throws IOException {
+        JsonObject result = object(get(LINK + "create?type=Create"), "result");
+        if (text(result, "code").isEmpty() || !text(result, "link").startsWith("https://"))
+            throw new IOException("Stremio did not send a code");
+        return result;
+    }
+
+    /** Empty until the code has been approved. */
+    String readCode(String code) throws IOException {
+        return text(object(get(LINK + "read?type=Read&code=" + Uri.encode(code)), "result"), "authKey");
+    }
+
+    int importWithKey(String key) throws IOException {
         JsonObject request = new JsonObject();
         request.addProperty("type", "AddonCollectionGet");
         request.addProperty("authKey", key);
