@@ -91,7 +91,7 @@ final class GuideScreen {
         icon.setImageResource(R.drawable.tv_icon);
         side.addView(icon, new LinearLayout.LayoutParams(-1, dp(tv ? 44 : 30)));
         firstSideButton = side(side, "Search", v -> host.searchFromGuide());
-        side(side, "TV guide", v -> this.rows.requestFocus());
+        side(side, "TV guide", v -> focusGuide());
         side(side, "On demand", v -> host.openOnDemand());
         side(side, "Sports", v -> host.sportsFromGuide());
         side(side, "Playlist &\nsettings", v -> host.sourceOptions());
@@ -205,6 +205,8 @@ final class GuideScreen {
             return false;
         });
     }
+
+    private void focusGuide() { rows.requestFocus(); }
 
     boolean showing() { return root.getVisibility() == View.VISIBLE; }
 
