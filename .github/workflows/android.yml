@@ -13,12 +13,28 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Fetch torrent engine (TorrServer, GPL-3.0)
+        run: |
+          fetch() {
+            mkdir -p "android-tv/app/src/main/jniLibs/$2"
+            out="android-tv/app/src/main/jniLibs/$2/libtorrserver.so"
+            curl -fsSL -o "$out" "https://github.com/YouROK/TorrServer/releases/download/MatriX.153/TorrServer-android-$1"
+            echo "$3  $out" | sha256sum -c -
+          }
+          fetch arm64 arm64-v8a bf16346dc735770e4c8e6e4c25b3e46732a20f203c186bd0a008f243ecde81b5
+          fetch arm7 armeabi-v7a 15f139fe95666f758db074c5672451028736192e9b69691ea0450164ac149c45
       - name: Build
         working-directory: android-tv
-        run: bash gradlew :app:assemblePreview
+        run: bash gradlew :app:assemblePreview > ../build.log 2>&1 || { tail -80 ../build.log; exit 1; }
+      - name: Save build log on failure
+        if: failure()
+        run: |
+          git checkout -q --orphan build-log && git rm -rqf . && tail -200 build.log > log.txt
+          git add log.txt && git -c user.name=ci -c user.email=ci@localhost commit -qm log
+          git push -f origin build-log
       - name: Publish APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp android-tv/app/build/outputs/apk/preview/app-preview.apk app.apk
-          gh release create "android-build-$GITHUB_RUN_NUMBER" app.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Android test build $GITHUB_RUN_NUMBER" --notes "Test build from $GITHUB_SHA"
+          gh release create "android-build-$GITHUB_RUN_NUMBER" app.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Android test build $GITHUB_RUN_NUMBER" --notes "Test build from $GITHUB_SHA. Includes TorrServer MatriX.153 (GPL-3.0), source at https://github.com/YouROK/TorrServer"

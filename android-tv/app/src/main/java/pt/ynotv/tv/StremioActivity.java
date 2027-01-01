@@ -309,7 +309,7 @@ public final class StremioActivity extends ComponentActivity {
         load(client::addons, addons -> {
             int[] pending = {0};
             int[] playable = {0};
-            int[] torrents = {0};
+            int[] unsupported = {0};
             for (StremioClient.Addon addon : addons) {
                 if (!addon.serves("stream", type, id)) continue;
                 pending[0]++;
@@ -318,8 +318,9 @@ public final class StremioActivity extends ComponentActivity {
                         if (!e.isJsonObject()) continue;
                         JsonObject stream = e.getAsJsonObject();
                         String url = StremioClient.text(stream, "url");
-                        if (!url.startsWith("http")) {
-                            if (stream.has("infoHash")) torrents[0]++;
+                        boolean torrent = StremioClient.text(stream, "infoHash").length() >= 32;
+                        if (!url.startsWith("http") && !torrent) {
+                            unsupported[0]++;
                             continue;
                         }
                         String label = StremioClient.text(stream, "name");
@@ -327,21 +328,36 @@ public final class StremioActivity extends ComponentActivity {
                         if (detail.isEmpty()) detail = StremioClient.text(stream, "description");
                         playable[0]++;
                         String heading = (label.isEmpty() ? addon.name() : label) + "\n" + detail;
-                        page.addView(button(heading.trim(), v -> play(url, stream)));
+                        page.addView(button(heading.trim(), v -> {
+                            if (url.startsWith("http")) play(url, stream);
+                            else playTorrent(id, stream);
+                        }));
                     }
-                    if (--pending[0] == 0) summary(status, playable[0], torrents[0]);
+                    if (--pending[0] == 0) summary(status, playable[0], unsupported[0]);
                 }, error -> {
-                    if (--pending[0] == 0) summary(status, playable[0], torrents[0]);
+                    if (--pending[0] == 0) summary(status, playable[0], unsupported[0]);
                 });
             }
             if (pending[0] == 0) status.setText("None of your add-ons offer streams for this. Add one in Add-on settings.");
         }, this::toast);
     }
 
-    private void summary(TextView status, int playable, int torrents) {
-        String message = playable == 0 ? "No playable streams found." : playable + " playable streams.";
-        if (torrents > 0) message += " " + torrents + " torrent links are hidden because this app cannot play them.";
+    private void summary(TextView status, int playable, int unsupported) {
+        String message = playable == 0 ? "No playable streams found." : playable + " streams.";
+        if (unsupported > 0) message += " " + unsupported + " unsupported links are hidden.";
         status.setText(message);
+    }
+
+    private void playTorrent(String videoId, JsonObject stream) {
+        ArrayList<String> trackers = new ArrayList<>();
+        for (JsonElement source : StremioClient.array(stream, "sources"))
+            if (source.isJsonPrimitive() && source.getAsString().startsWith("tracker:"))
+                trackers.add(source.getAsString().substring("tracker:".length()));
+        startActivity(new Intent(this, StreamPlayerActivity.class)
+                .putExtra("hash", StremioClient.text(stream, "infoHash"))
+                .putStringArrayListExtra("trackers", trackers)
+                .putExtra("file", StremioClient.text(StremioClient.object(stream, "behaviorHints"), "filename"))
+                .putExtra("video", videoId));
     }
 
     private void play(String url, JsonObject stream) {

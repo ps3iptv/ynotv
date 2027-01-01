@@ -16,6 +16,14 @@ android {
 
     buildFeatures { buildConfig true }
 
+    // The torrent engine is run as a program, so it must be unpacked at install time.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += '**/libtorrserver.so'
+        }
+    }
+
     compileOptions {
         coreLibraryDesugaringEnabled true
         sourceCompatibility JavaVersion.VERSION_17
