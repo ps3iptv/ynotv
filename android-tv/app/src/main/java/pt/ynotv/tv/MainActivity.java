@@ -52,6 +52,8 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
     private StalkerPortal portal;
     private Catalogue data;
     private Guide guide = Guide.empty();
+    private GuideScreen guideScreen;
+    private boolean fromGuide, started;
     private List<Channel> visible = Collections.emptyList();
     private int group, playing = -1, searchVersion;
     private boolean importing, fromCalendar, television;
@@ -121,11 +123,14 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
             @Override public void handleOnBackPressed() {
                 if (playback.active()) playback.back();
                 else if (inCalendar()) closeCalendar();
+                else if (guideShowing()) finish();
                 else if (fromCalendar) {
                     chooseGroup(Catalogue.ALL);
                     openCalendar();
-                } else if (data != null && group != Catalogue.ALL) chooseGroup(Catalogue.ALL);
-                else finish();
+                } else if (data != null) {
+                    chooseGroup(Catalogue.ALL);
+                    openGuide(null);
+                } else finish();
             }
         });
         restore();
@@ -277,6 +282,7 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
         chooseGroup(Catalogue.ALL);
         status(R.string.hint, false);
         fetchGuide();
+        if (!inCalendar()) openGuide(null);
     }
 
     private void stopGuide() {
@@ -312,6 +318,7 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
                     if (playback.active()) library.setGuide(guide);
                     else library.refresh(guide);
                     status(guide.isEmpty() ? R.string.guide_no_match : R.string.hint, false);
+                    if (guideShowing()) guideScreen.refresh();
                 });
             } catch (IOException | RuntimeException e) {
                 post(() -> {
@@ -346,6 +353,7 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
         visible = Collections.emptyList();
         library.bind(null, favorites, guide);
         library.clear();
+        hideGuide();
         welcome();
     }
 
@@ -411,12 +419,14 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
         findViewById(R.id.homeContent).setVisibility(View.VISIBLE);
         screen(data != null);
         findViewById(R.id.sports).requestFocus();
+        if (data != null) openGuide(null);
     }
 
     @Override public boolean hasChannels() { return data != null; }
 
     @Override public void findChannels(SportsEvent event) {
         closeCalendar();
+        hideGuide();
         if (data == null) {
             if (!importing) dialogs.options(null);
             return;
@@ -505,6 +515,7 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
     }
 
     @Override public void exit() {
+        Channel last = playing >= 0 && playing < visible.size() ? visible.get(playing) : null;
         playback.close();
         if (!television) {
             DeviceUi.video(this, false);
@@ -521,7 +532,76 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
             library.show(visible, group, query, visible.indexOf(last));
         } else library.focus(playing);
         playing = -1;
+        if (fromGuide) {
+            fromGuide = false;
+            openGuide(last);
+        }
     }
+
+    Catalogue catalogue() { return data; }
+    Guide tvGuide() { return guide; }
+    StalkerPortal portalSession() { return portal; }
+    boolean foreground() { return started && !playback.active(); }
+    List<Channel> channelsIn(int index) { return data.select(index, favorites, recent); }
+    boolean isFavorite(Channel channel) { return favorites.contains(data.key(channel)); }
+    private boolean guideShowing() { return guideScreen != null && guideScreen.showing(); }
+
+    String playlistName() {
+        if (source == null) return "";
+        okhttp3.HttpUrl url = okhttp3.HttpUrl.parse(
+                source.url.contains("://") ? source.url : "https://" + source.url);
+        return url == null ? "My list" : url.host();
+    }
+
+    private void openGuide(Channel keep) {
+        if (data == null || playback.active()) return;
+        if (guideScreen == null) guideScreen = new GuideScreen(this, findViewById(R.id.shell));
+        findViewById(R.id.homeContent).setVisibility(View.GONE);
+        findViewById(R.id.signal).setVisibility(View.GONE);
+        guideScreen.show(keep);
+    }
+
+    private void hideGuide() {
+        if (!guideShowing()) return;
+        guideScreen.hide();
+        findViewById(R.id.homeContent).setVisibility(View.VISIBLE);
+        screen(data != null);
+    }
+
+    void watchFromGuide(int index, int position) {
+        hideGuide();
+        fromGuide = true;
+        chooseGroup(index);
+        watch(position);
+    }
+
+    void toggleFavorite(Channel channel) {
+        String id = data.key(channel);
+        if (favorites.remove(id)) toast(R.string.favorite_removed);
+        else {
+            favorites.add(id);
+            toast(R.string.favorite_added);
+        }
+        prefs.edit().putStringSet("favorites", new HashSet<>(favorites)).apply();
+    }
+
+    void searchFromGuide() {
+        hideGuide();
+        chooseGroup(Catalogue.ALL);
+        dialogs.search("");
+    }
+
+    void sportsFromGuide() {
+        hideGuide();
+        openCalendar();
+    }
+
+    void sourceOptions() {
+        if (!importing) dialogs.options(source);
+        else toast(R.string.import_active);
+    }
+
+    void openOnDemand() { startActivity(new android.content.Intent(this, StremioActivity.class)); }
 
     @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (data != null && !inCalendar() && !playback.active() && keyCode == KeyEvent.KEYCODE_SEARCH) {
@@ -564,12 +644,16 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
         super.onStart();
         alerts.start();
         // Upstream updater is off: its releases are signed for a different app.
+        started = true;
+        if (guideShowing()) guideScreen.resume();
         link.start();
         ui.post(tick);
         if (inCalendar()) calendar.open();
     }
 
     @Override protected void onStop() {
+        started = false;
+        if (guideScreen != null) guideScreen.pause();
         alerts.stop();
         updates.stop();
         link.stop();
@@ -580,6 +664,7 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
     }
 
     @Override protected void onDestroy() {
+        if (guideScreen != null) guideScreen.destroy();
         alerts.destroy();
         updates.destroy();
         link.destroy();

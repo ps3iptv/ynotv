@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">ynoTV</string>
+    <string name="app_name">PowerStreamz</string>
     <string name="favorite_star">★</string>
     <string name="search">Search</string>
     <string name="my_list">My source</string>
@@ -7,11 +7,11 @@
     <string name="welcome_title">Your channels</string>
     <string name="welcome_description">Add an Xtream, Stalker or M3U source to watch live TV.</string>
     <string name="update_app">Update</string>
-    <string name="update_prompt">Download ynoTV %1$s from Skolastico/ynotv?</string>
+    <string name="update_prompt">Download PowerStreamz %1$s from Skolastico/ynotv?</string>
     <string name="update_later">Later</string>
     <string name="update_downloading">Downloading…</string>
     <string name="update_failed">Could not verify or install the update. Try again later.</string>
-    <string name="update_permission">Allow ynoTV to install this update, then select Update again.</string>
+    <string name="update_permission">Allow PowerStreamz to install this update, then select Update again.</string>
     <string name="add_list">Add source</string>
     <string name="test_video">Test video</string>
     <string name="opening">Opening library…</string>

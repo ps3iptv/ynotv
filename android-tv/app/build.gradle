@@ -10,7 +10,7 @@ android {
         applicationId 'pt.ynotv.combined'
         minSdk 23
         targetSdk 36
-        versionCode 10
+        versionCode 11
         versionName '2.8.0'
     }
 

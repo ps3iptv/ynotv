@@ -108,6 +108,15 @@ public final class Guide {
         return i < shows.size() ? shows.get(i) : null;
     }
 
+    /** Programmes that overlap the period, in start order. */
+    java.util.List<Show> between(String channel, long from, long to) {
+        List<Show> result = new ArrayList<>();
+        List<Show> shows = schedules.get(channel);
+        if (shows == null) return result;
+        for (Show show : shows) if (show.end > from && show.start < to) result.add(show);
+        return result;
+    }
+
     private static int firstAfter(List<Show> shows, long now) {
         int low = 0, high = shows.size();
         while (low < high) {
