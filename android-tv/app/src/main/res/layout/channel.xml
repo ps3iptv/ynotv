@@ -2,6 +2,8 @@
     android:layout_width="match_parent" android:layout_height="59dp" android:gravity="center_vertical"
     android:paddingStart="10dp" android:paddingEnd="11dp">
     <TextView android:id="@+id/number" style="@style/Label.Caption" android:gravity="center" android:minWidth="34dp"/>
+    <ImageView android:id="@+id/logo" android:layout_width="44dp" android:layout_height="36dp"
+        android:layout_marginStart="8dp" android:scaleType="fitCenter" android:importantForAccessibility="no"/>
     <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
         android:orientation="vertical" android:layout_marginStart="9dp">
         <TextView android:id="@+id/station" style="@style/Label" android:fontFamily="sans-serif-medium"/>

@@ -268,11 +268,13 @@ final class LibraryView {
     private static final class Row {
         final TextView title, summary, number;
         final TextView star;
+        final android.widget.ImageView logo;
         Row(View v) {
             title = v.findViewById(R.id.station);
             number = v.findViewById(R.id.number);
             summary = v.findViewById(R.id.subtitle);
             star = v.findViewById(R.id.star);
+            logo = v.findViewById(R.id.logo);
         }
     }
 
@@ -287,6 +289,7 @@ final class LibraryView {
             }
             Row row = (Row) convert.getTag();
             Channel c = getItem(i);
+            Logos.show(row.logo, c.logo);
             row.number.setText(stationNumber.format(data.number(c)));
             row.title.setText(c.name);
             row.summary.setText(subtitle(c));

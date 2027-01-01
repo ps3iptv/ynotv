@@ -271,6 +271,7 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
         portal = session;
         guide = Guide.empty();
         guideUpdated = 0;
+        Logos.portal(source != null && source.isPortal() ? source.url : "");
         library.bind(data, favorites, guide);
         screen(true);
         chooseGroup(Catalogue.ALL);
@@ -484,6 +485,24 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
     }
 
     @Override public String subtitle(Channel channel) { return library.subtitle(channel); }
+
+    @Override public Channel neighbor(int offset) {
+        if (playing < 0 || visible.isEmpty()) return null;
+        return visible.get(Math.floorMod(playing + offset, visible.size()));
+    }
+
+    @Override public void tune(int offset) {
+        if (playing >= 0 && !visible.isEmpty()) watch(Math.floorMod(playing + offset, visible.size()));
+    }
+
+    @Override public Guide.Show[] shows(Channel channel) {
+        long now = System.currentTimeMillis();
+        return new Guide.Show[] {guide.current(guide.key(channel), now), guide.next(guide.key(channel), now)};
+    }
+
+    @Override public int number(Channel channel) {
+        return data == null || playing < 0 ? 0 : data.number(channel);
+    }
 
     @Override public void exit() {
         playback.close();

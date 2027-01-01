@@ -53,6 +53,11 @@ public final class Playback {
         void exit();
         void ready(Channel channel);
         String subtitle(Channel channel);
+        /** The channel this many places away in the current list, or null. */
+        default Channel neighbor(int offset) { return null; }
+        default void tune(int offset) { }
+        default Guide.Show[] shows(Channel channel) { return new Guide.Show[2]; }
+        default int number(Channel channel) { return 0; }
     }
 
     private final Activity activity;
@@ -63,7 +68,10 @@ public final class Playback {
     private ExoPlayer player;
     private PlayerView view;
     private LinearLayout info;
-    private TextView title, subtitle, error;
+    private TextView title, subtitle, upNext, error;
+    private android.widget.ImageView logo;
+    private android.widget.ProgressBar progress;
+    private int browse;
     private Channel channel;
     private boolean reportedReady, retry, recoveredWindow;
     private OkHttpClient streams;
@@ -88,6 +96,7 @@ public final class Playback {
         if (player == null) open();
         cancelResolution();
         this.channel = channel;
+        browse = 0;
         this.portal = portal;
         retry = false;
         recoveredWindow = false;
@@ -233,19 +242,31 @@ public final class Playback {
         container.addView(view, MATCH_PARENT, MATCH_PARENT);
 
         info = new LinearLayout(activity);
-        info.setOrientation(LinearLayout.VERTICAL);
-        info.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] {0xE6000000, 0x99000000, Color.TRANSPARENT}));
+        info.setGravity(Gravity.CENTER_VERTICAL);
+        info.setBackgroundColor(0xB3081018);
         boolean mobile = !DeviceUi.television(activity) && container instanceof PlayerHost;
-        if (mobile) info.setPadding(dp(62), dp(9), dp(158), dp(22));
-        else info.setPadding(dp(44), dp(26), dp(44), dp(40));
-        title = label(mobile ? 17 : 24, Color.WHITE);
+        if (mobile) info.setPadding(dp(62), dp(9), dp(158), dp(12));
+        else info.setPadding(dp(40), dp(16), dp(40), dp(20));
+        logo = new android.widget.ImageView(activity);
+        LinearLayout.LayoutParams art = new LinearLayout.LayoutParams(dp(mobile ? 40 : 84), dp(mobile ? 40 : 64));
+        art.setMarginEnd(dp(16));
+        info.addView(logo, art);
+        LinearLayout text = new LinearLayout(activity);
+        text.setOrientation(LinearLayout.VERTICAL);
+        info.addView(text, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
+        title = label(mobile ? 16 : 22, Color.WHITE);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        subtitle = label(mobile ? 13 : 16, 0xFF78D9FF);
+        subtitle = label(mobile ? 13 : 17, 0xFF78D9FF);
         subtitle.setPadding(0, dp(4), 0, 0);
-        info.addView(title);
-        info.addView(subtitle);
-        container.addView(info, MATCH_PARENT, WRAP_CONTENT);
+        progress = new android.widget.ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(1000);
+        upNext = label(mobile ? 12 : 15, 0xFFC5D3E8);
+        text.addView(title);
+        text.addView(subtitle);
+        text.addView(progress, new LinearLayout.LayoutParams(dp(mobile ? 180 : 320), dp(8)));
+        text.addView(upNext);
+        container.addView(info, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT,
+                mobile ? Gravity.TOP : Gravity.BOTTOM));
         error = label(17, Color.WHITE);
         error.setSingleLine(false);
         error.setGravity(Gravity.CENTER);
@@ -289,16 +310,57 @@ public final class Playback {
     private void showInfo() {
         if (mini) return;
         if (touch != null) touch.show(events.canSkip());
-        title.setText(channel.name);
-        String detail = events.subtitle(channel);
+        Channel shown = browse == 0 ? channel : events.neighbor(browse);
+        if (shown == null) {
+            shown = channel;
+            browse = 0;
+        }
+        int number = events.number(shown);
+        title.setText(number > 0 ? number + "  " + shown.name : shown.name);
+        Logos.show(logo, shown.logo);
+        Guide.Show[] shows = events.shows(shown);
+        String detail = shows[0] == null ? events.subtitle(shown)
+                : "Now  " + span(shows[0]) + "  " + shows[0].title;
         subtitle.setText(detail);
         subtitle.setVisibility(TextUtils.isEmpty(detail) ? View.GONE : View.VISIBLE);
+        progress.setVisibility(shows[0] == null ? View.GONE : View.VISIBLE);
+        if (shows[0] != null) progress.setProgress((int) ((System.currentTimeMillis() - shows[0].start)
+                * 1000L / (shows[0].end - shows[0].start)));
+        String later = shows[1] == null ? "" : "Next  " + span(shows[1]) + "  " + shows[1].title;
+        if (browse != 0) later += (later.isEmpty() ? "" : "     ") + "Press OK to watch";
+        upNext.setText(later);
+        upNext.setVisibility(later.isEmpty() ? View.GONE : View.VISIBLE);
+        // Keep clear of the playback controls, which sit at the bottom.
+        if (DeviceUi.television(activity)) {
+            FrameLayout.LayoutParams place = (FrameLayout.LayoutParams) info.getLayoutParams();
+            int gravity = view.isControllerFullyVisible() ? Gravity.TOP : Gravity.BOTTOM;
+            if (place.gravity != gravity) {
+                place.gravity = gravity;
+                info.setLayoutParams(place);
+            }
+        }
         info.animate().cancel();
         info.setVisibility(View.VISIBLE);
         info.setAlpha(1f);
         LinearLayout overlay = info;
-        overlay.animate().alpha(0f).setStartDelay(3_300).setDuration(300)
-                .withEndAction(() -> overlay.setVisibility(View.INVISIBLE)).start();
+        overlay.animate().alpha(0f).setStartDelay(4_700).setDuration(300)
+                .withEndAction(() -> {
+                    overlay.setVisibility(View.INVISIBLE);
+                    browse = 0;
+                }).start();
+    }
+
+    private String span(Guide.Show show) {
+        java.text.DateFormat clock = android.text.format.DateFormat.getTimeFormat(activity);
+        return clock.format(new java.util.Date(show.start)) + " - " + clock.format(new java.util.Date(show.end));
+    }
+
+    private boolean barShown() { return info.getVisibility() == View.VISIBLE; }
+
+    private void hideBar() {
+        browse = 0;
+        info.animate().cancel();
+        info.setVisibility(View.INVISIBLE);
     }
 
     private void showRetry(String reason) {
@@ -384,10 +446,22 @@ public final class Playback {
                 if (controls) return false;
                 events.skip(key == KeyEvent.KEYCODE_DPAD_UP ? 1 : -1);
                 break;
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+                if (controls || !events.canSkip()) return false;
+                if (barShown()) browse += key == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
+                showInfo();
+                break;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
             case KeyEvent.KEYCODE_NUMPAD_ENTER:
                 if (controls) return false;
+                if (barShown() && browse != 0) {
+                    int offset = browse;
+                    browse = 0;
+                    events.tune(offset);
+                    break;
+                }
                 if (resolving != null) break;
                 if (retry) play(channel, portal);
                 else view.showController();
@@ -417,7 +491,9 @@ public final class Playback {
 
     public void back() {
         if (!active()) return;
-        if (view.isControllerFullyVisible()) {
+        if (browse != 0 && barShown()) {
+            hideBar();
+        } else if (view.isControllerFullyVisible()) {
             view.hideController();
             view.requestFocus();
         } else {
@@ -451,6 +527,9 @@ public final class Playback {
         container.removeAllViews();
         view = null;
         info = null;
-        title = subtitle = error = null;
+        title = subtitle = upNext = error = null;
+        logo = null;
+        progress = null;
+        browse = 0;
     }
 }
