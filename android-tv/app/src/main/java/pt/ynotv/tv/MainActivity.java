@@ -118,8 +118,7 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
         };
         findViewById(R.id.add).setOnKeyListener(welcomeButtons);
         findViewById(R.id.demo).setOnKeyListener(welcomeButtons);
-        findViewById(R.id.vod).setOnClickListener(v ->
-                startActivity(new android.content.Intent(this, StremioActivity.class)));
+        findViewById(R.id.vod).setOnClickListener(v -> openOnDemand());
         findViewById(R.id.sports).setOnClickListener(v -> openCalendar());
         findViewById(R.id.sports).setOnKeyListener((v, key, ev) -> {
             if (ev.getAction() != KeyEvent.ACTION_DOWN || key != KeyEvent.KEYCODE_DPAD_DOWN) return false;
@@ -624,7 +623,10 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
         else toast(R.string.import_active);
     }
 
-    void openOnDemand() { startActivity(new android.content.Intent(this, StremioActivity.class)); }
+    void openOnDemand() {
+        startActivity(new android.content.Intent(this, StremioActivity.class));
+        overridePendingTransition(0, 0);
+    }
 
     private Menus menus() {
         if (menus == null) menus = new Menus(this);
@@ -845,6 +847,10 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
         link.start();
         ui.post(tick);
         if (inCalendar()) calendar.open();
+        if (StremioActivity.wantsSports) {
+            StremioActivity.wantsSports = false;
+            ui.post(this::sportsFromGuide);
+        }
     }
 
     @Override protected void onStop() {

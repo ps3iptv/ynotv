@@ -125,12 +125,47 @@ final class StremioClient {
         }
     }
 
-    private JsonObject post(String method, JsonObject body) throws IOException {
+    private JsonElement call(String method, JsonObject body) throws IOException {
         JsonObject reply = send(new Request.Builder().url(API + method)
                 .post(RequestBody.create(body.toString(), MediaType.get("application/json"))).build());
         String error = text(object(reply, "error"), "message");
         if (!error.isEmpty()) throw new IOException(error);
-        return object(reply, "result");
+        return reply.get("result");
+    }
+
+    private JsonObject post(String method, JsonObject body) throws IOException {
+        JsonElement result = call(method, body);
+        return result != null && result.isJsonObject() ? result.getAsJsonObject() : new JsonObject();
+    }
+
+    /** Kept on this device only, so Continue Watching can be shared with the account. */
+    String authKey() { return prefs.getString("authKey", ""); }
+
+    void signOut() { prefs.edit().remove("authKey").apply(); }
+
+    private JsonObject datastore() {
+        JsonObject request = new JsonObject();
+        request.addProperty("authKey", authKey());
+        request.addProperty("collection", "libraryItem");
+        return request;
+    }
+
+    /** The account's library, or just one item of it. */
+    JsonArray library(String id) throws IOException {
+        JsonObject request = datastore();
+        JsonArray ids = new JsonArray();
+        if (id != null) ids.add(id);
+        request.add("ids", ids);
+        request.addProperty("all", id == null);
+        JsonElement result = call("datastoreGet", request);
+        if (result == null || !result.isJsonArray()) throw new IOException("Invalid reply from Stremio");
+        return result.getAsJsonArray();
+    }
+
+    void saveLibrary(JsonArray changes) throws IOException {
+        JsonObject request = datastore();
+        request.add("changes", changes);
+        call("datastorePut", request);
     }
 
     synchronized Set<String> urls() {
@@ -213,6 +248,7 @@ final class StremioClient {
             }
             save(urls);
         }
+        prefs.edit().putString("authKey", key).apply();
         return count;
     }
 
