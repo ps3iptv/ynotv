@@ -194,7 +194,7 @@ final class PortalJson {
                 try { stop = start + Long.parseLong(text(p, "duration")) * 1000L; }
                 catch (NumberFormatException ignored) { return; }
             }
-            result.add(channel, title, start, stop);
+            result.add(channel, title, start, stop, text(p, "descr", "description"));
         }, new Envelope(), ids, "", 0);
         return result.build();
     }

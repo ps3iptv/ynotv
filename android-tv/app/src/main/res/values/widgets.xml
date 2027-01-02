@@ -29,7 +29,7 @@
         <item name="android:textSize">12sp</item>
         <item name="android:letterSpacing">0.11</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textColor">#78D9FF</item>
+        <item name="android:textColor">#FF4552</item>
     </style>
     <style name="Column">
         <item name="android:layout_height">match_parent</item>

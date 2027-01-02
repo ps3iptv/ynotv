@@ -11,14 +11,14 @@
         android:visibility="gone"/>
     <TextView android:id="@+id/pc_ip_label" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:layout_marginTop="12dp"
-        android:text="@string/pc_address" android:textColor="#89E0FF" android:textSize="14sp"/>
+        android:text="@string/pc_address" android:textColor="#FF4552" android:textSize="14sp"/>
     <TextView android:id="@+id/pc_ip" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:fontFamily="monospace"
         android:textDirection="ltr" android:textStyle="bold" android:textColor="#F5F8FF"
         android:textSize="23sp" android:includeFontPadding="false"/>
     <TextView android:id="@+id/pc_code_label" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:layout_marginTop="14dp"
-        android:text="@string/pc_code" android:textColor="#89E0FF" android:textSize="14sp"
+        android:text="@string/pc_code" android:textColor="#FF4552" android:textSize="14sp"
         android:visibility="gone"/>
     <TextView android:id="@+id/pc_invitation" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:fontFamily="monospace"

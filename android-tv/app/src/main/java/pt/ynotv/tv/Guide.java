@@ -35,6 +35,7 @@ public final class Guide {
         public final long start;
         public final long end;
         private Show previousLonger;
+        String about = "";
 
         private Show(String title, long start, long end) {
             this.title = title;
@@ -67,6 +68,12 @@ public final class Guide {
         }
 
         void add(String channel, String title, long start, long end) throws IOException {
+            add(channel, title, start, end, "");
+        }
+
+        private int aboutChars;
+
+        void add(String channel, String title, long start, long end, String about) throws IOException {
             if (title.isEmpty() || start <= 0 || end <= start || end <= now || start >= now + WINDOW_MS) return;
             if (title.length() > MAX_TITLE) title = title.substring(0, MAX_TITLE);
             totalChars += title.length();
@@ -79,7 +86,13 @@ public final class Guide {
                 shows = new ArrayList<>();
                 result.schedules.put(channel, shows);
             }
-            shows.add(new Show(title, start, end));
+            Show show = new Show(title, start, end);
+            // Descriptions are kept within a fixed budget so large guides stay small.
+            if (about != null && !about.isEmpty() && aboutChars < MAX_TITLE_CHARS) {
+                show.about = about.length() > 240 ? about.substring(0, 240) : about;
+                aboutChars += show.about.length();
+            }
+            shows.add(show);
         }
 
         Guide build() throws IOException {
@@ -151,7 +164,8 @@ public final class Guide {
         String channel = null;
         long start = 0, end = 0;
         StringBuilder title = new StringBuilder();
-        boolean inTitle = false;
+        boolean inTitle = false, inAbout = false;
+        StringBuilder about = new StringBuilder();
 
         // nextToken exposes declarations and unresolved entity references that next() can skip.
         while (true) {
@@ -179,16 +193,23 @@ public final class Guide {
                     }
                     channel = id;
                     title.setLength(0);
+                    about.setLength(0);
                 } else if (depth == 3 && channel != null && "title".equals(xml.getName())) {
                     inTitle = title.length() == 0;
+                } else if (depth == 3 && channel != null && "desc".equals(xml.getName())) {
+                    inAbout = about.length() == 0;
                 }
             } else if (token == XmlPullParser.END_TAG) {
                 if (depth == 1) rootClosed = true;
-                if (depth == 3) inTitle = false;
+                if (depth == 3) inTitle = inAbout = false;
                 if (depth == 2 && channel != null) {
-                    builder.add(channel, title.toString().trim(), start, end);
+                    builder.add(channel, title.toString().trim(), start, end, about.toString().trim());
                     channel = null;
                 }
+            } else if (inAbout && about.length() < 240 &&
+                    (token == XmlPullParser.TEXT || token == XmlPullParser.CDSECT ||
+                            token == XmlPullParser.ENTITY_REF)) {
+                about.append(xml.getText());
             } else if (inTitle && title.length() < MAX_TITLE &&
                     (token == XmlPullParser.TEXT || token == XmlPullParser.CDSECT ||
                             token == XmlPullParser.ENTITY_REF)) {

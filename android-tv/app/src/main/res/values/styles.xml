@@ -1,5 +1,5 @@
 <resources>
-    <color name="screen_background">#080F1D</color>
+    <color name="screen_background">#050505</color>
     <style name="NoticeTeam">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">wrap_content</item>
@@ -14,7 +14,7 @@
     </style>
     <style name="Theme.YnoTV" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/screen_background</item>
-        <item name="android:colorAccent">#78D9FF</item>
+        <item name="android:colorAccent">#FF4552</item>
         <item name="android:windowFullscreen">true</item>
         <item name="android:fontFamily">sans</item>
         <item name="android:windowNoTitle">true</item>
@@ -24,11 +24,11 @@
         <item name="android:windowBackground">@drawable/dialog_background</item>
         <item name="android:windowMinWidthMajor">58%</item>
         <item name="android:backgroundDimAmount">0.72</item>
-        <item name="android:colorAccent">#89E0FF</item>
+        <item name="android:colorAccent">#FF4552</item>
         <item name="android:textColorPrimary">#F5F8FF</item>
         <item name="android:textColorSecondary">#BDCEE1</item>
         <item name="android:textColorHint">#ADBED7</item>
-        <item name="android:colorControlHighlight">#7D4586AE</item>
+        <item name="android:colorControlHighlight">#7DE0212F</item>
         <item name="android:buttonBarButtonStyle">@style/DialogAction</item>
     </style>
     <style name="DialogAction" parent="android:style/Widget.Material.Button.Borderless">

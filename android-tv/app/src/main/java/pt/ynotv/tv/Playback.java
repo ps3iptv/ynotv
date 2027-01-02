@@ -1,7 +1,6 @@
 package pt.ynotv.tv;
 
 import android.app.Activity;
-import android.app.ActivityManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -26,7 +25,6 @@ import androidx.media3.common.util.Log;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.datasource.okhttp.OkHttpDataSource;
-import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.PlayerView;
@@ -58,6 +56,8 @@ public final class Playback {
         default void tune(int offset) { }
         default Guide.Show[] shows(Channel channel) { return new Guide.Show[2]; }
         default int number(Channel channel) { return 0; }
+        default void previousChannel() { }
+        default void toggleFavorite(Channel channel) { }
     }
 
     private final Activity activity;
@@ -71,6 +71,7 @@ public final class Playback {
     private TextView title, subtitle, upNext, error;
     private android.widget.ImageView logo;
     private android.widget.ProgressBar progress;
+    private TextView times, left, groupName, badges, clock;
     private int browse;
     private Channel channel;
     private boolean reportedReady, retry, recoveredWindow;
@@ -200,31 +201,28 @@ public final class Playback {
                     .followSslRedirects(false).build();
         }
         OkHttpDataSource.Factory http = new OkHttpDataSource.Factory(streams)
-                .setUserAgent(channel.userAgent.isEmpty() ? Network.AGENT : channel.userAgent);
+                .setUserAgent(agent(activity, channel));
         if (!channel.referer.isEmpty()) {
             http.setDefaultRequestProperties(Collections.singletonMap("Referer", channel.referer));
         }
         player.setMediaSource(new DefaultMediaSourceFactory(http).createMediaSource(item.build()));
     }
 
+    static String agent(android.content.Context context, Channel channel) {
+        if (!channel.userAgent.isEmpty()) return channel.userAgent;
+        String chosen = Prefs.text(context, "userAgent");
+        return chosen.isEmpty() ? Network.AGENT : chosen;
+    }
+
     private void open() {
         // Media3 exception traces may contain a provider's URL and credentials.
         previousLogLevel = Log.getLogLevel();
         Log.setLogLevel(Log.LOG_LEVEL_OFF);
-        ActivityManager manager = activity.getSystemService(ActivityManager.class);
-        ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
-        if (manager != null) manager.getMemoryInfo(memory);
-        boolean lowRam = memory.lowMemory || (manager != null && manager.isLowRamDevice());
-        DefaultLoadControl buffers = new DefaultLoadControl.Builder()
-                .setBufferDurationsMsForStreaming(9_000, 24_000, 700, 2_400)
-                .setTargetBufferBytes((lowRam ? 20 : 32) * 1024 * 1024)
-                .setPrioritizeTimeOverSizeThresholdsForStreaming(false)
-                .build();
-        player = new ExoPlayer.Builder(activity)
+        player = new ExoPlayer.Builder(activity, Prefs.renderers(activity))
                 .setAudioAttributes(AudioAttributes.DEFAULT, true)
                 .setHandleAudioBecomingNoisy(true)
                 .setUsePlatformDiagnostics(false)
-                .setLoadControl(buffers)
+                .setLoadControl(Prefs.buffers(activity))
                 .build();
         player.addListener(listener);
         container.setBackgroundColor(Color.BLACK);
@@ -239,34 +237,63 @@ public final class Playback {
         view.setControllerAutoShow(false);
         view.setControllerShowTimeoutMs(4_500);
         view.setPlayer(player);
+        Prefs.applyAspect(view, Prefs.aspect(activity));
         container.addView(view, MATCH_PARENT, MATCH_PARENT);
 
+        boolean mobile = !DeviceUi.television(activity) && container instanceof PlayerHost;
         info = new LinearLayout(activity);
         info.setGravity(Gravity.CENTER_VERTICAL);
-        info.setBackgroundColor(0xB3081018);
-        boolean mobile = !DeviceUi.television(activity) && container instanceof PlayerHost;
-        if (mobile) info.setPadding(dp(62), dp(9), dp(158), dp(12));
-        else info.setPadding(dp(40), dp(16), dp(40), dp(20));
+        info.setBackgroundColor(Prefs.panel(activity));
+        info.setPadding(dp(mobile ? 24 : 40), dp(mobile ? 8 : 14), dp(mobile ? 24 : 40), dp(mobile ? 10 : 18));
+        LinearLayout badge = new LinearLayout(activity);
+        badge.setOrientation(LinearLayout.VERTICAL);
+        badge.setGravity(Gravity.CENTER_HORIZONTAL);
         logo = new android.widget.ImageView(activity);
-        LinearLayout.LayoutParams art = new LinearLayout.LayoutParams(dp(mobile ? 40 : 84), dp(mobile ? 40 : 64));
-        art.setMarginEnd(dp(16));
-        info.addView(logo, art);
+        badge.addView(logo, new LinearLayout.LayoutParams(dp(mobile ? 56 : 96), dp(mobile ? 40 : 66)));
+        groupName = label(mobile ? 10 : 13, 0xFFB9B9C0);
+        groupName.setGravity(Gravity.CENTER);
+        badge.addView(groupName, new LinearLayout.LayoutParams(dp(mobile ? 90 : 150), WRAP_CONTENT));
+        LinearLayout.LayoutParams art = new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
+        art.setMarginEnd(dp(18));
+        info.addView(badge, art);
         LinearLayout text = new LinearLayout(activity);
         text.setOrientation(LinearLayout.VERTICAL);
         info.addView(text, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
-        title = label(mobile ? 16 : 22, Color.WHITE);
+        title = label(mobile ? 13 : 17, 0xFFFF4552);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        subtitle = label(mobile ? 13 : 17, 0xFF78D9FF);
-        subtitle.setPadding(0, dp(4), 0, 0);
+        subtitle = label(mobile ? 17 : 24, Color.WHITE);
+        subtitle.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout timing = new LinearLayout(activity);
+        timing.setGravity(Gravity.CENTER_VERTICAL);
+        times = label(mobile ? 12 : 15, Color.WHITE);
         progress = new android.widget.ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(1000);
-        upNext = label(mobile ? 12 : 15, 0xFFC5D3E8);
+        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFE0212F));
+        left = label(mobile ? 12 : 15, 0xFFB9B9C0);
+        timing.addView(times);
+        LinearLayout.LayoutParams bar = new LinearLayout.LayoutParams(dp(mobile ? 140 : 300), dp(8));
+        bar.setMargins(dp(12), 0, dp(12), 0);
+        timing.addView(progress, bar);
+        timing.addView(left);
+        badges = label(mobile ? 11 : 13, Color.WHITE);
+        badges.setTypeface(Typeface.DEFAULT_BOLD);
+        upNext = label(mobile ? 12 : 15, 0xFFB9B9C0);
+        LinearLayout foot = new LinearLayout(activity);
+        foot.setGravity(Gravity.CENTER_VERTICAL);
+        foot.addView(upNext, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
+        foot.addView(badges);
         text.addView(title);
         text.addView(subtitle);
-        text.addView(progress, new LinearLayout.LayoutParams(dp(mobile ? 180 : 320), dp(8)));
-        text.addView(upNext);
-        container.addView(info, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT,
-                mobile ? Gravity.TOP : Gravity.BOTTOM));
+        text.addView(timing);
+        text.addView(foot, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
+        container.addView(info, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM));
+        clock = label(mobile ? 13 : 18, Color.WHITE);
+        clock.setBackgroundColor(Prefs.panel(activity));
+        clock.setPadding(dp(14), dp(7), dp(14), dp(7));
+        FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+        corner.setMargins(0, dp(mobile ? 66 : 24), dp(mobile ? 16 : 32), 0);
+        container.addView(clock, corner);
         error = label(17, Color.WHITE);
         error.setSingleLine(false);
         error.setGravity(Gravity.CENTER);
@@ -303,6 +330,8 @@ public final class Playback {
             view.hideController();
             info.animate().cancel();
             info.setVisibility(View.INVISIBLE);
+            clock.animate().cancel();
+            clock.setVisibility(View.INVISIBLE);
             if (touch != null) touch.hide();
         } else showInfo();
     }
@@ -316,38 +345,69 @@ public final class Playback {
             browse = 0;
         }
         int number = events.number(shown);
-        title.setText(number > 0 ? number + "  " + shown.name : shown.name);
+        title.setText(number > 0 ? number + "   " + shown.name : shown.name);
         Logos.show(logo, shown.logo);
+        groupName.setText(Catalogue.category(shown));
+        clock.setText(android.text.format.DateFormat.format("EEE d MMM", System.currentTimeMillis()) + "   "
+                + android.text.format.DateFormat.getTimeFormat(activity).format(new java.util.Date()));
         Guide.Show[] shows = events.shows(shown);
-        String detail = shows[0] == null ? events.subtitle(shown)
-                : "Now  " + span(shows[0]) + "  " + shows[0].title;
+        String detail = shows[0] == null ? events.subtitle(shown) : shows[0].title;
         subtitle.setText(detail);
         subtitle.setVisibility(TextUtils.isEmpty(detail) ? View.GONE : View.VISIBLE);
-        progress.setVisibility(shows[0] == null ? View.GONE : View.VISIBLE);
-        if (shows[0] != null) progress.setProgress((int) ((System.currentTimeMillis() - shows[0].start)
-                * 1000L / (shows[0].end - shows[0].start)));
+        int airing = shows[0] == null ? View.GONE : View.VISIBLE;
+        times.setVisibility(airing);
+        progress.setVisibility(airing);
+        left.setVisibility(airing);
+        if (shows[0] != null) {
+            long now = System.currentTimeMillis();
+            times.setText(span(shows[0]));
+            progress.setProgress((int) ((now - shows[0].start) * 1000L / Math.max(1, shows[0].end - shows[0].start)));
+            left.setText(Math.max(0, (shows[0].end - now) / 60_000) + " min left");
+        }
         String later = shows[1] == null ? "" : "Next  " + span(shows[1]) + "  " + shows[1].title;
         if (browse != 0) later += (later.isEmpty() ? "" : "     ") + "Press OK to watch";
         upNext.setText(later);
-        upNext.setVisibility(later.isEmpty() ? View.GONE : View.VISIBLE);
+        badges.setText(browse == 0 && reportedReady ? formats() : "");
         // Keep clear of the playback controls, which sit at the bottom.
-        if (DeviceUi.television(activity)) {
-            FrameLayout.LayoutParams place = (FrameLayout.LayoutParams) info.getLayoutParams();
-            int gravity = view.isControllerFullyVisible() ? Gravity.TOP : Gravity.BOTTOM;
-            if (place.gravity != gravity) {
-                place.gravity = gravity;
-                info.setLayoutParams(place);
-            }
+        FrameLayout.LayoutParams place = (FrameLayout.LayoutParams) info.getLayoutParams();
+        boolean controls = view.isControllerFullyVisible();
+        int gravity = controls ? Gravity.TOP : Gravity.BOTTOM;
+        int top = controls && touch != null ? dp(60) : 0;
+        if (place.gravity != gravity || place.topMargin != top) {
+            place.gravity = gravity;
+            place.topMargin = top;
+            info.setLayoutParams(place);
         }
-        info.animate().cancel();
-        info.setVisibility(View.VISIBLE);
-        info.setAlpha(1f);
-        LinearLayout overlay = info;
+        fade(info, true);
+        if (controls) clock.setVisibility(View.INVISIBLE);
+        else fade(clock, false);
+    }
+
+    private void fade(View overlay, boolean endsBrowsing) {
+        overlay.animate().cancel();
+        overlay.setVisibility(View.VISIBLE);
+        overlay.setAlpha(1f);
         overlay.animate().alpha(0f).setStartDelay(4_700).setDuration(300)
                 .withEndAction(() -> {
                     overlay.setVisibility(View.INVISIBLE);
-                    browse = 0;
+                    if (endsBrowsing) browse = 0;
                 }).start();
+    }
+
+    /** Resolution, frame rate and sound, as far as the stream declares them. */
+    private String formats() {
+        StringBuilder result = new StringBuilder();
+        androidx.media3.common.Format video = player.getVideoFormat(), audio = player.getAudioFormat();
+        if (video != null && video.height > 0) {
+            result.append(video.height >= 2000 || video.width >= 3800 ? "4K"
+                    : video.height >= 1000 || video.width >= 1900 ? "FHD"
+                    : video.height >= 700 ? "HD" : "SD");
+            if (video.frameRate > 0) result.append("    ").append(Math.round(video.frameRate)).append(" FPS");
+        }
+        if (audio != null && audio.channelCount > 0)
+            result.append("    ").append(audio.channelCount == 1 ? "MONO"
+                    : audio.channelCount == 2 ? "STEREO" : audio.channelCount == 6 ? "5.1" : audio.channelCount + " CH");
+        return result.toString().trim();
     }
 
     private String span(Guide.Show show) {
@@ -361,6 +421,8 @@ public final class Playback {
         browse = 0;
         info.animate().cancel();
         info.setVisibility(View.INVISIBLE);
+        clock.animate().cancel();
+        clock.setVisibility(View.INVISIBLE);
     }
 
     private void showRetry(String reason) {
@@ -382,9 +444,15 @@ public final class Playback {
             if (state == Player.STATE_READY && !reportedReady) {
                 reportedReady = true;
                 events.ready(channel);
+                showInfo();
             } else if (state == Player.STATE_ENDED) {
                 showRetry(activity.getString(R.string.stream_ended));
             }
+        }
+
+        @Override public void onVideoSizeChanged(androidx.media3.common.VideoSize size) {
+            PlayerView shown = view;
+            if (shown != null) shown.post(() -> Prefs.applyAspect(shown, Prefs.aspect(activity)));
         }
 
         @Override public void onPlayerError(PlaybackException failure) {
@@ -432,6 +500,12 @@ public final class Playback {
             return consumedKey == key;
         }
         boolean controls = view.isControllerFullyVisible();
+        int assigned = Prefs.action(activity, key);
+        if (assigned >= 0) {
+            remote(assigned);
+            consumedKey = key;
+            return true;
+        }
         switch (key) {
             case KeyEvent.KEYCODE_CHANNEL_UP:
             case KeyEvent.KEYCODE_MEDIA_NEXT:
@@ -489,6 +563,22 @@ public final class Playback {
         return true;
     }
 
+    /** Same order as Prefs.ACTIONS. */
+    private void remote(int action) {
+        if (action == 0) events.skip(1);
+        else if (action == 1) events.skip(-1);
+        else if (action == 2) showInfo();
+        else if (action == 3) events.previousChannel();
+        else if (action == 4) events.exit();
+        else if (action == 5) events.toggleFavorite(channel);
+        else {
+            int next = (Prefs.aspect(activity) + 1) % Prefs.ASPECTS.length;
+            Prefs.set(activity, "aspect", next);
+            Prefs.applyAspect(view, next);
+            android.widget.Toast.makeText(activity, Prefs.ASPECTS[next], android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
     public void back() {
         if (!active()) return;
         if (browse != 0 && barShown()) {
@@ -515,6 +605,7 @@ public final class Playback {
         }
         consumedKey = KeyEvent.KEYCODE_UNKNOWN;
         info.animate().cancel();
+        clock.animate().cancel();
         view.setKeepScreenOn(false);
         view.setPlayer(null);
         player.removeListener(listener);
@@ -528,6 +619,7 @@ public final class Playback {
         view = null;
         info = null;
         title = subtitle = upNext = error = null;
+        times = left = groupName = badges = clock = null;
         logo = null;
         progress = null;
         browse = 0;

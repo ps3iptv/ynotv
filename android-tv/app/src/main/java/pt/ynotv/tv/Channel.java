@@ -46,6 +46,11 @@ public final class Channel {
         this.needsLink = needsLink;
     }
 
+    Channel with(String newName, String newGroup) {
+        return new Channel(newName, url, newGroup, logo, tvgId, userAgent, referer, directHls,
+                portalId, command, needsLink);
+    }
+
     boolean isPortal() { return !portalId.isEmpty(); }
 
     private static String value(String text) {

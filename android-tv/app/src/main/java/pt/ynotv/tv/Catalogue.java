@@ -38,9 +38,69 @@ final class Catalogue {
 
     private final Map<Channel, Entry> entries;
     private final Map<String, Channel> byKey = new HashMap<>();
+    /** The provider's list as imported, without the viewer's changes. */
+    List<Channel> raw;
+    private final Map<String, String> originalGroups = new HashMap<>();
+
+    static String id(MessageDigest sha, Channel c) {
+        return hash(sha, c.isPortal() ? "portal:" + c.portalId : c.url);
+    }
+
+    private static MessageDigest digest() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static Catalogue of(List<Channel> raw, Overrides changes) {
+        MessageDigest sha = digest();
+        List<Channel> shown = new ArrayList<>(raw.size());
+        Map<String, List<Integer>> places = new LinkedHashMap<>();
+        Map<String, String> originals = new HashMap<>();
+        Map<Channel, String> ids = new IdentityHashMap<>();
+        for (Channel c : raw) {
+            String id = id(sha, c);
+            if (changes.hidden(id)) continue;
+            String original = changes.groupOf(id, category(c));
+            String group = changes.groupName(original);
+            String name = changes.name(id, c.name);
+            Channel next = name.equals(c.name) && group.equals(c.group) ? c : c.with(name, group);
+            originals.put(group, original);
+            ids.put(next, id);
+            if (!places.containsKey(original)) places.put(original, new ArrayList<>());
+            places.get(original).add(shown.size());
+            shown.add(next);
+        }
+        for (Map.Entry<String, List<Integer>> entry : places.entrySet()) {
+            List<String> order = changes.order(entry.getKey());
+            if (order.isEmpty()) continue;
+            Map<String, Integer> rank = new HashMap<>();
+            for (int i = 0; i < order.size(); i++) rank.put(order.get(i), i);
+            List<Channel> members = new ArrayList<>();
+            for (int at : entry.getValue()) members.add(shown.get(at));
+            java.util.Collections.sort(members, (a, b) -> Integer.compare(
+                    rank.getOrDefault(ids.get(a), Integer.MAX_VALUE), rank.getOrDefault(ids.get(b), Integer.MAX_VALUE)));
+            for (int i = 0; i < members.size(); i++) shown.set(entry.getValue().get(i), members.get(i));
+        }
+        Catalogue result = new Catalogue(shown);
+        result.raw = raw;
+        result.originalGroups.putAll(originals);
+        return result;
+    }
+
+    /** The provider's name for a group that may have been renamed. */
+    String originalGroup(String shown) {
+        String original = originalGroups.get(shown);
+        return original == null ? shown : original;
+    }
+
+    Channel find(String id) { return byKey.get(id); }
 
     Catalogue(List<Channel> channels) {
         entries = new IdentityHashMap<>(channels.size());
+        raw = channels;
         categories.add("All channels");
         categories.add("Favorites");
         categories.add("Recently watched");
@@ -48,12 +108,7 @@ final class Catalogue {
         groups.add(new ArrayList<>());
         groups.add(new ArrayList<>());
         Map<String, List<Channel>> grouped = new LinkedHashMap<>();
-        MessageDigest sha;
-        try {
-            sha = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        MessageDigest sha = digest();
         for (Channel c : channels) {
             if (!c.tvgId.isEmpty()) tvgIds.add(c.tvgId);
             if (c.isPortal()) portalIds.add(c.portalId);
@@ -61,7 +116,7 @@ final class Catalogue {
             if (!grouped.containsKey(group)) grouped.put(group, new ArrayList<>());
             grouped.get(group).add(c);
             // No provider URL or username goes into the favorites/history preferences.
-            String id = hash(sha, c.isPortal() ? "portal:" + c.portalId : c.url);
+            String id = id(sha, c);
             entries.put(c, new Entry(entries.size() + 1, id));
             byKey.put(id, c);
         }

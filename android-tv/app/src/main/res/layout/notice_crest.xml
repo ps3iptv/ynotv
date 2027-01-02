@@ -3,7 +3,7 @@
     android:importantForAccessibility="noHideDescendants" android:background="@drawable/crest_disc">
     <TextView android:id="@+id/crest_initials" android:layout_width="match_parent"
         android:layout_height="match_parent" android:gravity="center" android:textSize="13sp"
-        android:textColor="#24354B" android:textStyle="bold"/>
+        android:textColor="#222225" android:textStyle="bold"/>
     <ImageView android:id="@+id/crest_image" android:layout_width="match_parent"
         android:layout_height="match_parent" android:padding="3dp" android:scaleType="fitCenter"
         android:contentDescription="@null"/>

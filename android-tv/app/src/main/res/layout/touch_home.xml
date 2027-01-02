@@ -40,7 +40,7 @@
                     android:textSize="16sp" android:gravity="center" android:layout_marginTop="12dp"
                     android:lineSpacingExtra="4dp" android:maxWidth="350dp"/>
                 <Button android:id="@id/add" style="@style/Action.Touch" android:text="@string/add_list"
-                    android:background="@drawable/touch_primary" android:textColor="#081B38" android:layout_width="match_parent"
+                    android:background="@drawable/touch_primary" android:textColor="#0C0C0E" android:layout_width="match_parent"
                     android:layout_marginTop="26dp" android:textSize="17sp" android:layout_height="54dp"/>
                 <Button android:id="@id/demo" style="@style/Action.Touch" android:text="@string/test_video"
                     android:layout_width="match_parent" android:layout_marginTop="10dp" android:layout_height="54dp"/>

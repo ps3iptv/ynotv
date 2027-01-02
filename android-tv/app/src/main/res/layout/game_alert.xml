@@ -6,7 +6,7 @@
         android:gravity="center_vertical">
         <TextView android:id="@+id/notice_event" android:layout_width="0dp" android:layout_weight="1"
             android:layout_height="wrap_content" android:textSize="15sp" android:textStyle="bold"
-            android:textColor="#70EFD1" android:maxLines="2" android:ellipsize="end"/>
+            android:textColor="#FF4552" android:maxLines="2" android:ellipsize="end"/>
         <TextView android:id="@+id/notice_league" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:layout_marginStart="8dp" android:maxWidth="132dp"
             android:textSize="13sp" android:textColor="#C3CEDB" android:maxLines="1" android:ellipsize="end"/>

@@ -54,6 +54,13 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
     private Guide guide = Guide.empty();
     private GuideScreen guideScreen;
     private boolean fromGuide, started;
+    private Overrides changes;
+    private Menus menus;
+    private SourceDialogs adder;
+    private final Set<String> adding = new HashSet<>();
+    private String watchedKey = "", previousKey = "";
+    private long backPressed;
+    private boolean restyle;
     private List<Channel> visible = Collections.emptyList();
     private int group, playing = -1, searchVersion;
     private boolean importing, fromCalendar, television;
@@ -123,7 +130,7 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
             @Override public void handleOnBackPressed() {
                 if (playback.active()) playback.back();
                 else if (inCalendar()) closeCalendar();
-                else if (guideShowing()) finish();
+                else if (guideShowing()) leave();
                 else if (fromCalendar) {
                     chooseGroup(Catalogue.ALL);
                     openCalendar();
@@ -148,9 +155,12 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
                 LibraryStore.Snapshot saved = store.load();
                 if (saved == null) post(this::welcome);
                 else {
-                    Catalogue loaded = new Catalogue(saved.channels);
+                    Catalogue loaded = Catalogue.of(saved.channels, changes);
                     StalkerPortal session = saved.connection.isPortal() ? new StalkerPortal(saved.connection) : null;
-                    post(() -> display(loaded, saved.connection, session));
+                    post(() -> {
+                        display(loaded, saved.connection, session);
+                        if (Prefs.on(this, "lastChannel", false)) resumeChannel(prefs.getString("last", ""));
+                    });
                 }
             } catch (IOException | RuntimeException e) {
                 post(() -> {
@@ -189,6 +199,8 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
 
     private void openSlot(String next) {
         slot = next;
+        changes = new Overrides(this, next);
+        watchedKey = previousKey = "";
         store = next.isEmpty() ? localStore : localStore.forSlot(this, next);
         prefs = getSharedPreferences("navigation" + next, MODE_PRIVATE);
         favorites.clear();
@@ -234,9 +246,9 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
             boolean saving = false;
             try {
                 StalkerPortal session = onlyGuide ? previousSession : requested.isPortal() ? new StalkerPortal(requested) : null;
-                List<Channel> rows = onlyGuide ? current.groups.get(Catalogue.ALL)
+                List<Channel> rows = onlyGuide ? current.raw
                         : session != null ? session.channels(operation) : Feeds.playlist(requested.url);
-                Catalogue next = onlyGuide ? current : new Catalogue(rows);
+                Catalogue next = onlyGuide ? current : Catalogue.of(rows, new Overrides(this, targetSlot));
                 operation.check();
                 saving = true;
                 target.save(requested, rows);
@@ -250,6 +262,7 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
                         openSlot(targetSlot);
                         getSharedPreferences("active", MODE_PRIVATE).edit().putString("slot", slot).apply();
                     } else if (!same && slot.isEmpty()) clearHistory();
+                    if (adding.remove(targetSlot)) register(targetSlot);
                     display(next, requested, session);
                 });
             } catch (IOException | RuntimeException e) {
@@ -261,7 +274,8 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
                     importOperation = null;
                     status(message, false);
                     if (!inCalendar() && !playback.active() && !isFinishing()) {
-                        if (targetSlot.isEmpty()) dialogs.failure(source, requested, message);
+                        if (adding.contains(targetSlot)) adder.failure(null, requested, message);
+                        else if (targetSlot.isEmpty()) dialogs.failure(source, requested, message);
                         else toast(message);
                     }
                 });
@@ -340,6 +354,7 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
         imports.execute(store::clear);
         clearHistory();
         if (!slot.isEmpty()) {
+            unregister(slot);
             returnToLocal();
             return;
         }
@@ -489,6 +504,11 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
         String key = data.key(channel);
         if (key == null) return;
         recent.remove(key);
+        if (!key.equals(watchedKey)) {
+            previousKey = watchedKey;
+            watchedKey = key;
+            prefs.edit().putString("last", key).apply();
+        }
         recent.add(0, key);
         if (recent.size() > 30) recent.remove(recent.size() - 1);
         prefs.edit().putString("recent", android.text.TextUtils.join(",", recent)).apply();
@@ -547,6 +567,8 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
     private boolean guideShowing() { return guideScreen != null && guideScreen.showing(); }
 
     String playlistName() {
+        String chosen = registry().getString("name:" + slot, "");
+        if (!chosen.isEmpty()) return chosen;
         if (source == null) return "";
         okhttp3.HttpUrl url = okhttp3.HttpUrl.parse(
                 source.url.contains("://") ? source.url : "https://" + source.url);
@@ -555,7 +577,7 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
 
     private void openGuide(Channel keep) {
         if (data == null || playback.active()) return;
-        if (guideScreen == null) guideScreen = new GuideScreen(this, findViewById(R.id.shell));
+        if (guideScreen == null) guideScreen = new GuideScreen(this, findViewById(R.id.shell), Catalogue.ALL);
         findViewById(R.id.homeContent).setVisibility(View.GONE);
         findViewById(R.id.signal).setVisibility(View.GONE);
         guideScreen.show(keep);
@@ -575,7 +597,7 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
         watch(position);
     }
 
-    void toggleFavorite(Channel channel) {
+    @Override public void toggleFavorite(Channel channel) {
         String id = data.key(channel);
         if (favorites.remove(id)) toast(R.string.favorite_removed);
         else {
@@ -583,6 +605,7 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
             toast(R.string.favorite_added);
         }
         prefs.edit().putStringSet("favorites", new HashSet<>(favorites)).apply();
+        if (guideShowing()) guideScreen.show(channel);
     }
 
     void searchFromGuide() {
@@ -603,6 +626,179 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
 
     void openOnDemand() { startActivity(new android.content.Intent(this, StremioActivity.class)); }
 
+    private Menus menus() {
+        if (menus == null) menus = new Menus(this);
+        return menus;
+    }
+
+    void openSettings() { menus().settings(); }
+    void channelMenu(Channel channel, int index) { menus().channel(channel, index); }
+    void groupMenu(int index) { menus().group(index); }
+    Overrides changes() { return changes; }
+
+    void appearanceChanged() { restyle = true; }
+
+    /** Redraw the guide after a menu changed how it looks. */
+    void menuClosed() {
+        if (!restyle) return;
+        restyle = false;
+        if (guideScreen == null) return;
+        boolean showing = guideShowing();
+        Channel keep = guideScreen.current();
+        int at = guideScreen.group();
+        guideScreen.remove();
+        guideScreen = new GuideScreen(this, findViewById(R.id.shell), at);
+        if (showing) openGuide(keep);
+    }
+
+    /** Apply the viewer's renames, moves and hidden channels. */
+    void rebuild() {
+        if (data == null || importing) {
+            if (importing) toast(R.string.import_active);
+            return;
+        }
+        Channel keep = guideScreen == null ? null : guideScreen.current();
+        String keepKey = keep == null ? null : data.key(keep);
+        int at = guideScreen == null ? Catalogue.ALL : guideScreen.group();
+        String original = at > Catalogue.HISTORY && at < data.categories.size()
+                ? data.originalGroup(data.categories.get(at)) : null;
+        data = Catalogue.of(data.raw, changes);
+        library.bind(data, favorites, guide);
+        chooseGroup(Catalogue.ALL);
+        if (!guideShowing()) return;
+        if (original != null) {
+            at = Catalogue.ALL;
+            for (int i = Catalogue.HISTORY + 1; i < data.categories.size(); i++)
+                if (data.originalGroup(data.categories.get(i)).equals(original)) at = i;
+        }
+        guideScreen.setGroup(at);
+        guideScreen.show(keepKey == null ? null : data.find(keepKey));
+    }
+
+    private void resumeChannel(String key) {
+        Channel channel = data == null || key.isEmpty() ? null : data.find(key);
+        if (channel == null || !started) return;
+        for (int i = Catalogue.HISTORY + 1; i < data.groups.size(); i++) {
+            int position = data.groups.get(i).indexOf(channel);
+            if (position >= 0) {
+                watchFromGuide(i, position);
+                return;
+            }
+        }
+    }
+
+    @Override public void previousChannel() {
+        Channel channel = data == null || previousKey.isEmpty() ? null : data.find(previousKey);
+        if (channel == null) return;
+        int position = visible.indexOf(channel);
+        if (position < 0) {
+            chooseGroup(Catalogue.ALL);
+            position = visible.indexOf(channel);
+        }
+        watch(position);
+    }
+
+
+
+    private void leave() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (!Prefs.on(this, "backTwice", false) || now - backPressed < 2_500) finish();
+        else {
+            backPressed = now;
+            Toast.makeText(this, "Press Back again to exit", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private SharedPreferences registry() { return getSharedPreferences("playlists", MODE_PRIVATE); }
+
+    private List<String> added() {
+        String saved = registry().getString("ids", "");
+        return saved.isEmpty() ? new ArrayList<>() : new ArrayList<>(Arrays.asList(saved.split(",")));
+    }
+
+    private void register(String id) {
+        List<String> ids = added();
+        if (!ids.contains(id)) ids.add(id);
+        registry().edit().putString("ids", String.join(",", ids)).apply();
+    }
+
+    private void unregister(String id) {
+        List<String> ids = added();
+        ids.remove(id);
+        registry().edit().putString("ids", String.join(",", ids)).remove("name:" + id).apply();
+    }
+
+    /** Each entry is a storage slot and the name to show for it. */
+    List<String[]> playlists() {
+        List<String> ids = added();
+        ids.add(0, "");
+        if (!ids.contains(slot)) ids.add(slot);
+        List<String[]> result = new ArrayList<>();
+        for (int i = 0; i < ids.size(); i++) {
+            String id = ids.get(i);
+            String name = id.equals(slot) ? playlistName() : registry().getString("name:" + id, "");
+            result.add(new String[] {id, name.isEmpty() ? "Playlist " + (i + 1) : name});
+        }
+        return result;
+    }
+
+    void renamePlaylist(String name) {
+        registry().edit().putString("name:" + slot, name).apply();
+        appearanceChanged();
+    }
+
+    void switchPlaylist(String id) {
+        if (importing) {
+            toast(R.string.import_active);
+            return;
+        }
+        getSharedPreferences("active", MODE_PRIVATE).edit().putString("slot", id).apply();
+        recreate();
+    }
+
+    void addPlaylist() {
+        if (importing) {
+            toast(R.string.import_active);
+            return;
+        }
+        String id = java.util.UUID.randomUUID().toString();
+        adding.clear();
+        adding.add(id);
+        adder = new SourceDialogs(this, new SourceDialogs.Actions() {
+            @Override public void importSource(SourceSpec requested) { importAccount(requested, id); }
+            @Override public void removeList() { }
+            @Override public void demo() { }
+            @Override public void searchFor(String text) { }
+            @Override public void desktopAccounts() { link.show(); }
+        });
+        adder.options(null);
+    }
+
+    void refreshPlaylist() {
+        if (source != null) importSource(source);
+    }
+
+    void updateGuide() {
+        fetchGuide();
+        Toast.makeText(this, "Updating the guide", Toast.LENGTH_SHORT).show();
+    }
+
+    private long guideInterval() {
+        return new int[] {2, 4, 8, 12, 24}[Prefs.number(this, "guideInterval", 2)] * 60 * 60 * 1000L;
+    }
+
+    @Override protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (android.os.Build.VERSION.SDK_INT < 26 || !Prefs.on(this, "pipOnHome", false)
+                || playback == null || !playback.active()) return;
+        try {
+            enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder()
+                    .setAspectRatio(new android.util.Rational(16, 9)).build());
+        } catch (IllegalStateException | IllegalArgumentException | SecurityException ignored) {
+            // Not offered by every television.
+        }
+    }
+
     @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (data != null && !inCalendar() && !playback.active() && keyCode == KeyEvent.KEYCODE_SEARCH) {
             if (event.getRepeatCount() == 0) dialogs.search(query);
@@ -618,13 +814,13 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
             }
             if (data != null) {
                 if (!playback.active() && !inCalendar()) library.refresh(guide);
-                if (System.currentTimeMillis() - guideUpdated > 8 * 60 * 60 * 1000L) fetchGuide();
+                if (System.currentTimeMillis() - guideUpdated > guideInterval()) fetchGuide();
             }
             // While watching, wake only to refresh the guide, not every minute
             // to redraw the hidden home clock. Exit schedules an immediate tick.
             if (playback.active()) {
                 if (data != null && guideUpdated > 0) {
-                    ui.postDelayed(this, Math.max(60_000L, guideUpdated + 8 * 60 * 60 * 1000L - System.currentTimeMillis()));
+                    ui.postDelayed(this, Math.max(60_000L, guideUpdated + guideInterval() - System.currentTimeMillis()));
                 }
             } else ui.postDelayed(this, 60_000L - System.currentTimeMillis() % 60_000L);
         }
@@ -632,11 +828,11 @@ public class MainActivity extends ComponentActivity implements SourceDialogs.Act
 
     @Override public void onPictureInPictureModeChanged(boolean mini, Configuration config) {
         super.onPictureInPictureModeChanged(mini, config);
-        if (!television && playback != null && playback.active()) {
+        if (playback != null && playback.active()) {
             playback.miniature(mini);
             if (mini) alerts.stop();
             else alerts.start();
-            if (!mini) DeviceUi.video(this, true);
+            if (!mini && !television) DeviceUi.video(this, true);
         }
     }
 

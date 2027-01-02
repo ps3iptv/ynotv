@@ -1,12 +1,14 @@
 package pt.ynotv.tv;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.content.pm.ActivityInfo;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.os.Handler;
@@ -21,6 +23,8 @@ import android.widget.AdapterView;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ProgressBar;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -66,7 +70,11 @@ final class GuideScreen {
     private final TextView playlist, channelName, programme, upNext, previewStatus;
     private final TextView[] times = new TextView[4];
     private final BaseAdapter groupAdapter, rowAdapter;
-    private Button firstSideButton;
+    private View firstSideButton;
+    private final TextView description, today;
+    private final ProgressBar airing;
+    private final float scale;
+    private final boolean logos;
 
     private List<Channel> visible = Collections.emptyList();
     private int group = Catalogue.ALL, selected;
@@ -74,36 +82,41 @@ final class GuideScreen {
     private ExoPlayer preview;
     private Network.Operation resolving;
 
-    GuideScreen(MainActivity host, FrameLayout shell) {
+    GuideScreen(MainActivity host, FrameLayout shell, int startGroup) {
         this.host = host;
+        group = startGroup;
+        scale = Prefs.textScale(host);
+        logos = Prefs.on(host, "logos", true);
         tv = DeviceUi.television(host);
         clock = android.text.format.DateFormat.getTimeFormat(host);
 
         root = new LinearLayout(host);
-        root.setBackgroundColor(Color.rgb(8, 15, 29));
+        root.setBackground(gloss(0xFF1C1C20, 0xFF08080A));
         root.setFitsSystemWindows(true);
         root.setVisibility(View.GONE);
 
         LinearLayout side = column();
-        side.setBackgroundColor(Color.rgb(16, 25, 43));
+        side.setBackground(gloss(0xFF2C2C31, 0xFF000000));
         side.setPadding(dp(4), dp(8), dp(4), dp(8));
         ImageView icon = new ImageView(host);
         icon.setImageResource(R.drawable.tv_icon);
         side.addView(icon, new LinearLayout.LayoutParams(-1, dp(tv ? 44 : 30)));
-        firstSideButton = side(side, "Search", v -> host.searchFromGuide());
-        side(side, "TV guide", v -> focusGuide());
-        side(side, "On demand", v -> host.openOnDemand());
-        side(side, "Sports", v -> host.sportsFromGuide());
-        side(side, "Playlist &\nsettings", v -> host.sourceOptions());
-        root.addView(side, new LinearLayout.LayoutParams(dp(tv ? 104 : 72), -1));
+        firstSideButton = side(side, R.drawable.ic_search, "Search", v -> host.searchFromGuide());
+        side(side, R.drawable.ic_tv, "TV guide", v -> focusGuide()).setColorFilter(0xFFFF4552);
+        side(side, R.drawable.ic_film, "Films and series", v -> host.openOnDemand());
+        side(side, R.drawable.ic_sports, "Sports", v -> host.sportsFromGuide());
+        side(side, R.drawable.ic_settings, "Settings", v -> host.openSettings());
+        root.addView(side, new LinearLayout.LayoutParams(dp(tv ? 66 : 52), -1));
 
         LinearLayout left = column();
-        playlist = text(tv ? 14 : 11, 0xFF78D9FF);
+        playlist = text(tv ? 14 : 11, 0xFFFF4552);
+        playlist.setSingleLine(false);
+        playlist.setMaxLines(3);
         playlist.setPadding(dp(10), dp(12), dp(6), dp(8));
         left.addView(playlist);
         groups = list();
         left.addView(groups, new LinearLayout.LayoutParams(-1, 0, 1));
-        root.addView(left, new LinearLayout.LayoutParams(dp(tv ? 190 : 130), -1));
+        root.addView(left, new LinearLayout.LayoutParams(dp(tv ? 196 : 132), -1));
 
         LinearLayout main = column();
         main.setPadding(dp(8), dp(8), dp(8), 0);
@@ -122,15 +135,26 @@ final class GuideScreen {
         top.addView(screen, new LinearLayout.LayoutParams(dp(width), dp(width * 9 / 16)));
         LinearLayout about = column();
         about.setPadding(dp(16), 0, 0, 0);
-        channelName = text(tv ? 22 : 15, Color.WHITE);
+        LinearLayout heading = new LinearLayout(host);
+        channelName = text(tv ? 15 : 12, 0xFFFF4552);
         channelName.setTypeface(Typeface.DEFAULT_BOLD);
-        programme = text(tv ? 16 : 12, Color.WHITE);
-        programme.setSingleLine(false);
-        programme.setMaxLines(3);
-        upNext = text(tv ? 14 : 11, 0xFFC5D3E8);
-        about.addView(channelName);
+        today = text(tv ? 14 : 11, Color.WHITE);
+        heading.addView(channelName, new LinearLayout.LayoutParams(0, -2, 1));
+        heading.addView(today);
+        programme = text(tv ? 21 : 14, Color.WHITE);
+        programme.setTypeface(Typeface.DEFAULT_BOLD);
+        upNext = text(tv ? 13 : 11, 0xFFD0D0D6);
+        airing = new ProgressBar(host, null, android.R.attr.progressBarStyleHorizontal);
+        airing.setMax(1000);
+        airing.setProgressTintList(ColorStateList.valueOf(0xFFE0212F));
+        description = text(tv ? 13 : 11, 0xFFA9A9B2);
+        description.setSingleLine(false);
+        description.setMaxLines(tv ? 3 : 2);
+        about.addView(heading);
         about.addView(programme);
         about.addView(upNext);
+        about.addView(airing, new LinearLayout.LayoutParams(dp(tv ? 260 : 150), dp(8)));
+        about.addView(description);
         top.addView(about, new LinearLayout.LayoutParams(0, -2, 1));
         main.addView(top);
 
@@ -144,7 +168,7 @@ final class GuideScreen {
         }
         header.addView(lead, new LinearLayout.LayoutParams(dp(leadWidth()), -2));
         for (int i = 0; i < times.length; i++) {
-            times[i] = text(tv ? 13 : 11, 0xFF9AAEC8);
+            times[i] = text(tv ? 13 : 11, 0xFFD0D0D6);
             header.addView(times[i], new LinearLayout.LayoutParams(0, -2, 1));
         }
         main.addView(header);
@@ -180,9 +204,11 @@ final class GuideScreen {
             else host.watchFromGuide(group, index);
         });
         rows.setOnItemLongClickListener((p, v, index, id) -> {
-            host.toggleFavorite(visible.get(index));
-            if (group == Catalogue.FAVORITES) choose(group);
-            else rowAdapter.notifyDataSetChanged();
+            host.channelMenu(visible.get(index), group);
+            return true;
+        });
+        groups.setOnItemLongClickListener((p, v, index, id) -> {
+            host.groupMenu(index);
             return true;
         });
         rows.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
@@ -193,6 +219,10 @@ final class GuideScreen {
         });
         rows.setOnKeyListener((v, key, event) -> {
             if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+            if (key == KeyEvent.KEYCODE_MENU && current() != null) {
+                host.channelMenu(current(), group);
+                return true;
+            }
             if (key == KeyEvent.KEYCODE_DPAD_RIGHT) {
                 page(HALF_HOUR);
                 return true;
@@ -207,6 +237,15 @@ final class GuideScreen {
     }
 
     private void focusGuide() { rows.requestFocus(); }
+
+    int group() { return group; }
+    void setGroup(int index) { group = index; }
+
+    /** Take the guide out of the window so it can be built again. */
+    void remove() {
+        destroy();
+        ((ViewGroup) root.getParent()).removeView(root);
+    }
 
     boolean showing() { return root.getVisibility() == View.VISIBLE; }
 
@@ -227,6 +266,8 @@ final class GuideScreen {
         rows.setSelection(selected);
         rows.requestFocus();
         groups.setSelection(group);
+        today.setText(android.text.format.DateFormat.format("EEE d MMM", System.currentTimeMillis()) + "  "
+                + clock.format(new Date()));
         refresh();
         resume();
     }
@@ -261,6 +302,8 @@ final class GuideScreen {
         long start = windowStart();
         for (int i = 0; i < times.length; i++) times[i].setText(clock.format(new Date(start + i * HALF_HOUR)));
         rowAdapter.notifyDataSetChanged();
+        today.setText(android.text.format.DateFormat.format("EEE d MMM", System.currentTimeMillis()) + "  "
+                + clock.format(new Date()));
         details();
     }
 
@@ -299,33 +342,46 @@ final class GuideScreen {
         schedulePreview();
     }
 
-    private Channel current() {
+    Channel current() {
         return selected >= 0 && selected < visible.size() ? visible.get(selected) : null;
     }
 
     private void details() {
         Channel channel = current();
+        airing.setVisibility(View.INVISIBLE);
+        description.setText("");
+        upNext.setText("");
         if (channel == null) {
-            channelName.setText("No channels in this group");
-            programme.setText("");
-            upNext.setText("");
+            channelName.setText("");
+            programme.setText("No channels in this group");
             return;
         }
-        channelName.setText(channel.name);
+        channelName.setText(host.catalogue().number(channel) + "   " + channel.name);
         Guide guide = host.tvGuide();
         long now = System.currentTimeMillis();
         Guide.Show on = guide.current(guide.key(channel), now);
         Guide.Show later = guide.next(guide.key(channel), now);
-        programme.setText(on == null ? "No information"
-                : clock.format(new Date(on.start)) + " - " + clock.format(new Date(on.end)) + "  ("
-                + Math.max(0, (on.end - now) / 60_000) + " min left)\n" + on.title);
-        upNext.setText(later == null ? "" : "Next " + clock.format(new Date(later.start)) + "  " + later.title);
+        if (on == null) {
+            programme.setText("No information");
+        } else {
+            programme.setText(on.title);
+            upNext.setText(clock.format(new Date(on.start)) + " - " + clock.format(new Date(on.end)) + "   "
+                    + Math.max(0, (on.end - now) / 60_000) + " min left");
+            airing.setVisibility(View.VISIBLE);
+            airing.setProgress((int) ((now - on.start) * 1000L / Math.max(1, on.end - on.start)));
+            description.setText(on.about);
+        }
+        if (later != null) {
+            String next = "Next " + clock.format(new Date(later.start)) + "  " + later.title;
+            if (on == null || on.about.isEmpty()) description.setText(next);
+            else description.setText(on.about + "\n" + next);
+        }
     }
 
     private void schedulePreview() {
         ui.removeCallbacks(startPreview);
         stopPreview();
-        ui.postDelayed(startPreview, 900);
+        if (Prefs.on(host, "preview", true)) ui.postDelayed(startPreview, 900);
     }
 
     private final Runnable startPreview = this::startPreview;
@@ -336,7 +392,7 @@ final class GuideScreen {
         previewStatus.setText("Loading preview…");
         if (!channel.isPortal()) {
             DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
-                    .setUserAgent(channel.userAgent.isEmpty() ? Network.AGENT : channel.userAgent);
+                    .setUserAgent(Playback.agent(host, channel));
             if (!channel.referer.isEmpty())
                 http.setDefaultRequestProperties(Collections.singletonMap("Referer", channel.referer));
             play(channel, channel.url, new DefaultMediaSourceFactory(http));
@@ -375,7 +431,8 @@ final class GuideScreen {
                 item.setMimeType(MimeTypes.APPLICATION_M3U8);
             else if (path.endsWith(".mpd")) item.setMimeType(MimeTypes.APPLICATION_MPD);
             else if (path.endsWith(".ts")) item.setMimeType(MimeTypes.VIDEO_MP2T);
-            preview = new ExoPlayer.Builder(host).setUsePlatformDiagnostics(false).build();
+            preview = new ExoPlayer.Builder(host, Prefs.renderers(host)).setLoadControl(Prefs.buffers(host))
+                    .setUsePlatformDiagnostics(false).build();
             preview.addListener(new Player.Listener() {
                 @Override public void onPlaybackStateChanged(int state) {
                     if (state == Player.STATE_READY) previewStatus.setText("");
@@ -415,7 +472,7 @@ final class GuideScreen {
 
     private TextView text(int size, int color) {
         TextView view = new TextView(host);
-        view.setTextSize(size);
+        view.setTextSize(size * scale);
         view.setTextColor(color);
         view.setSingleLine();
         view.setEllipsize(TextUtils.TruncateAt.END);
@@ -424,8 +481,8 @@ final class GuideScreen {
 
     private StateListDrawable highlight() {
         StateListDrawable states = new StateListDrawable();
-        states.addState(new int[] {android.R.attr.state_focused}, new ColorDrawable(0xFF2D7096));
-        states.addState(new int[] {android.R.attr.state_pressed}, new ColorDrawable(0xFF2D7096));
+        states.addState(new int[] {android.R.attr.state_focused}, new ColorDrawable(0xFFE0212F));
+        states.addState(new int[] {android.R.attr.state_pressed}, new ColorDrawable(0xFFE0212F));
         states.addState(new int[] {}, new ColorDrawable(Color.TRANSPARENT));
         return states;
     }
@@ -444,18 +501,29 @@ final class GuideScreen {
         return button;
     }
 
-    private Button side(LinearLayout parent, String label, View.OnClickListener click) {
-        Button button = small(label, click);
+    private ImageButton side(LinearLayout parent, int image, String label, View.OnClickListener click) {
+        ImageButton button = new ImageButton(host);
+        button.setImageResource(image);
+        button.setContentDescription(label);
+        button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        button.setBackground(highlight());
+        int pad = dp(tv ? 13 : 9);
+        button.setPadding(pad, pad, pad, pad);
+        button.setOnClickListener(click);
         button.setOnKeyListener((v, key, event) -> event.getAction() == KeyEvent.ACTION_DOWN
                 && key == KeyEvent.KEYCODE_DPAD_RIGHT && groups.requestFocus());
         parent.addView(button, new LinearLayout.LayoutParams(-1, 0, 1));
         return button;
     }
 
+    private GradientDrawable gloss(int top, int bottom) {
+        return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {top, bottom, bottom});
+    }
+
     private ListView list() {
         ListView list = new ListView(host);
         list.setDivider(null);
-        list.setSelector(new ColorDrawable(0x802D7096));
+        list.setSelector(new ColorDrawable(0x70E0212F));
         list.setItemsCanFocus(false);
         return list;
     }
@@ -470,7 +538,7 @@ final class GuideScreen {
             TextView view = convert == null ? text(tv ? 15 : 12, Color.WHITE) : (TextView) convert;
             view.setPadding(dp(10), dp(tv ? 11 : 10), dp(6), dp(tv ? 11 : 10));
             view.setText(host.catalogue().categories.get(i));
-            view.setTextColor(i == group ? 0xFF89E0FF : Color.WHITE);
+            view.setTextColor(i == group ? 0xFFFF4552 : Color.WHITE);
             return view;
         }
     }
@@ -493,7 +561,7 @@ final class GuideScreen {
                 line.setGravity(Gravity.CENTER_VERTICAL);
                 LinearLayout lead = new LinearLayout(host);
                 lead.setGravity(Gravity.CENTER_VERTICAL);
-                row.number = text(tv ? 13 : 11, 0xFF9AAEC8);
+                row.number = text(tv ? 13 : 11, 0xFFA9A9B2);
                 row.logo = new ImageView(host);
                 row.name = text(tv ? 14 : 12, Color.WHITE);
                 lead.addView(row.number, new LinearLayout.LayoutParams(dp(tv ? 38 : 28), -2));
@@ -509,11 +577,12 @@ final class GuideScreen {
             Channel channel = visible.get(i);
             row.number.setText(String.valueOf(host.catalogue().number(channel)));
             row.name.setText((host.isFavorite(channel) ? "★ " : "") + channel.name);
-            Logos.show(row.logo, channel.logo);
+            row.logo.setVisibility(logos ? View.VISIBLE : View.GONE);
+            if (logos) Logos.show(row.logo, channel.logo);
             long from = windowStart();
             Guide guide = host.tvGuide();
             row.timeline.set(guide.between(guide.key(channel), from, from + SPAN), from);
-            convert.setBackgroundColor(i == selected ? 0x553A6C94 : Color.TRANSPARENT);
+            convert.setBackgroundColor(i == selected ? 0x66E0212F : Color.TRANSPARENT);
             return convert;
         }
     }
@@ -527,7 +596,7 @@ final class GuideScreen {
 
         Timeline(Context context) {
             super(context);
-            words.setTextSize((tv ? 13 : 11) * getResources().getDisplayMetrics().scaledDensity);
+            words.setTextSize((tv ? 13 : 11) * scale * getResources().getDisplayMetrics().scaledDensity);
         }
 
         void set(List<Guide.Show> latest, long start) {
@@ -539,6 +608,7 @@ final class GuideScreen {
         @Override protected void onDraw(Canvas canvas) {
             if (shows.isEmpty()) {
                 draw(canvas, 0, getWidth(), "No information", false);
+                marker(canvas);
                 return;
             }
             long now = System.currentTimeMillis();
@@ -547,13 +617,22 @@ final class GuideScreen {
                 float right = Math.min(getWidth(), (show.end - from) * getWidth() / (float) SPAN);
                 draw(canvas, left, right, show.title, show.start <= now && show.end > now);
             }
+            marker(canvas);
+        }
+
+        /** Where "now" falls in the window. */
+        private void marker(Canvas canvas) {
+            float x = (System.currentTimeMillis() - from) * getWidth() / (float) SPAN;
+            if (x < 0 || x > getWidth()) return;
+            block.setColor(0xFFFF4552);
+            canvas.drawRect(x - dp(1), 0, x + dp(1), getHeight(), block);
         }
 
         private void draw(Canvas canvas, float left, float right, String title, boolean live) {
             if (right - left < 4) return;
-            block.setColor(live ? 0xFF2B3F63 : 0xFF17233B);
+            block.setColor(live ? 0xFF34343B : 0xFF1B1B1F);
             canvas.drawRect(left + 1, 2, right - 1, getHeight() - 2, block);
-            words.setColor(live ? Color.WHITE : 0xFFB8C6DC);
+            words.setColor(live ? Color.WHITE : 0xFFBDBDC4);
             float room = right - left - dp(12);
             if (room <= 0) return;
             CharSequence fitted = TextUtils.ellipsize(title, words, room, TextUtils.TruncateAt.END);

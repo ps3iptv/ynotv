@@ -1,9 +1,9 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true"><shape>
-        <solid android:color="#143E5A"/><stroke android:width="2dp" android:color="#78D9FF"/>
+        <solid android:color="#5A0D13"/><stroke android:width="2dp" android:color="#FF4552"/>
         <corners android:radius="10dp"/>
     </shape></item>
     <item><shape>
-        <solid android:color="#172740"/><corners android:radius="10dp"/>
+        <solid android:color="#151517"/><corners android:radius="10dp"/>
     </shape></item>
 </selector>
