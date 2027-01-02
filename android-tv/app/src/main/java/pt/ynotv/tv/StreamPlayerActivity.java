@@ -90,7 +90,7 @@ public final class StreamPlayerActivity extends ComponentActivity {
     private Button first;
     private SidePanel panel;
     private StremioClient client;
-    private long position, watched, lastTick;
+    private long position, watched, total, lastTick;
     private int generation, ticks;
     private String link;
     private String next = "";
@@ -213,7 +213,11 @@ public final class StreamPlayerActivity extends ComponentActivity {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             long time = android.os.SystemClock.elapsedRealtime();
-            if (player != null && player.isPlaying()) watched += Math.min(5_000, time - lastTick);
+            if (player != null && player.isPlaying()) {
+                long step = Math.min(5_000, time - lastTick);
+                watched += step;
+                total += step;
+            }
             lastTick = time;
             if (++ticks % 90 == 0) save();
             ui.postDelayed(this, 1_000);
@@ -328,7 +332,7 @@ public final class StreamPlayerActivity extends ComponentActivity {
     }
 
     private void save() {
-        if (player == null || !ready || watched < 10_000) return;
+        if (player == null || !ready || total < 10_000) return;
         long at = player.getCurrentPosition(), length = player.getDuration();
         if (length == C.TIME_UNSET || length <= 0) return;
         long played = watched;
