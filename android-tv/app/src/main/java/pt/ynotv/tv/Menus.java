@@ -147,7 +147,7 @@ final class Menus {
     private void playback() {
         panel.open("Playback", rows -> {
             choice(rows, "Buffer size", Prefs.BUFFERS, "buffer", 1);
-            choice(rows, "Aspect ratio", Prefs.ASPECTS, "aspect", 0);
+            choice(rows, "Aspect ratio", Prefs.ASPECTS, "aspect", 1);
             choice(rows, "Video decoder", Prefs.DECODERS, "decoder", 0);
         });
     }

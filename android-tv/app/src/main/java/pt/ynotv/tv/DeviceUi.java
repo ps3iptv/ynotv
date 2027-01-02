@@ -32,7 +32,9 @@ final class DeviceUi {
         WindowCompat.setDecorFitsSystemWindows(host.getWindow(), false);
         ViewCompat.setOnApplyWindowInsetsListener(shell, (v, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            // Full-screen video also uses the strip beside the camera.
+            if (Boolean.TRUE.equals(v.getTag())) v.setPadding(0, 0, 0, 0);
+            else v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return insets;
         });
         ViewCompat.requestApplyInsets(shell);
@@ -44,6 +46,16 @@ final class DeviceUi {
             ctrl.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
             ctrl.hide(WindowInsetsCompat.Type.systemBars());
         } else ctrl.show(WindowInsetsCompat.Type.systemBars());
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            android.view.WindowManager.LayoutParams window = host.getWindow().getAttributes();
+            window.layoutInDisplayCutoutMode = fullscreen
+                    ? android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    : android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+            host.getWindow().setAttributes(window);
+        }
+        View shell = host.findViewById(R.id.shell);
+        shell.setTag(fullscreen);
+        ViewCompat.requestApplyInsets(shell);
     }
 
     static void library(Activity host, LibraryView library) {

@@ -301,7 +301,8 @@ public final class Playback {
         error.setPadding(dp(32), dp(18), dp(32), dp(18));
         container.addView(error, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER));
         if (mobile) {
-            ((PlayerHost) container).touch = touch = new TouchPlayback(activity, container, player, events);
+            ((PlayerHost) container).touch = touch = new TouchPlayback(activity, container, player, events,
+                    () -> remote(6));
             error.setOnClickListener(v -> {
                 if (retry && active() && resolving == null) play(channel, portal);
             });
@@ -328,10 +329,7 @@ public final class Playback {
         mini = enabled;
         if (enabled) {
             view.hideController();
-            info.animate().cancel();
-            info.setVisibility(View.INVISIBLE);
-            clock.animate().cancel();
-            clock.setVisibility(View.INVISIBLE);
+            hideBar();
             if (touch != null) touch.hide();
         } else showInfo();
     }
@@ -378,21 +376,15 @@ public final class Playback {
             place.topMargin = top;
             info.setLayoutParams(place);
         }
-        fade(info, true);
-        if (controls) clock.setVisibility(View.INVISIBLE);
-        else fade(clock, false);
+        info.setVisibility(View.VISIBLE);
+        clock.setVisibility(controls ? View.INVISIBLE : View.VISIBLE);
+        ui.removeCallbacks(hideInfo);
+        ui.postDelayed(hideInfo, 5_000);
     }
 
-    private void fade(View overlay, boolean endsBrowsing) {
-        overlay.animate().cancel();
-        overlay.setVisibility(View.VISIBLE);
-        overlay.setAlpha(1f);
-        overlay.animate().alpha(0f).setStartDelay(4_700).setDuration(300)
-                .withEndAction(() -> {
-                    overlay.setVisibility(View.INVISIBLE);
-                    if (endsBrowsing) browse = 0;
-                }).start();
-    }
+    private final Runnable hideInfo = () -> {
+        if (info != null) hideBar();
+    };
 
     /** Resolution, frame rate and sound, as far as the stream declares them. */
     private String formats() {
@@ -419,9 +411,8 @@ public final class Playback {
 
     private void hideBar() {
         browse = 0;
-        info.animate().cancel();
+        ui.removeCallbacks(hideInfo);
         info.setVisibility(View.INVISIBLE);
-        clock.animate().cancel();
         clock.setVisibility(View.INVISIBLE);
     }
 
@@ -604,8 +595,7 @@ public final class Playback {
             ((PlayerHost) container).touch = touch = null;
         }
         consumedKey = KeyEvent.KEYCODE_UNKNOWN;
-        info.animate().cancel();
-        clock.animate().cancel();
+        ui.removeCallbacks(hideInfo);
         view.setKeepScreenOn(false);
         view.setPlayer(null);
         player.removeListener(listener);

@@ -53,7 +53,8 @@ final class Prefs {
         return (alpha << 24) | 0x0C0C0E;
     }
 
-    static int aspect(Context context) { return number(context, "aspect", 0); }
+    /** Live TV fills the screen unless the viewer chooses otherwise. */
+    static int aspect(Context context) { return number(context, "aspect", 1); }
 
     static void applyAspect(PlayerView view, int mode) {
         view.setResizeMode(mode == 1 ? AspectRatioFrameLayout.RESIZE_MODE_FILL

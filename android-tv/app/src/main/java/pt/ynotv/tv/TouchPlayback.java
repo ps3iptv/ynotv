@@ -34,7 +34,7 @@ final class TouchPlayback {
     private boolean candidate, sliding, brightness;
     private float downX, downY, start;
 
-    TouchPlayback(Activity host, FrameLayout container, Player player, Playback.Events actions) {
+    TouchPlayback(Activity host, FrameLayout container, Player player, Playback.Events actions, Runnable aspect) {
         this.host = host;
         this.player = player;
         originalBrightness = host.getWindow().getAttributes().screenBrightness;
@@ -46,6 +46,7 @@ final class TouchPlayback {
         bar.addView(new View(host), new LinearLayout.LayoutParams(0, 1, 1));
         previous = add(R.drawable.touch_previous, R.string.touch_prev, () -> actions.skip(-1));
         next = add(R.drawable.touch_next, R.string.touch_next, () -> actions.skip(1));
+        add(R.drawable.touch_aspect, R.string.touch_aspect, aspect);
         if (Build.VERSION.SDK_INT >= 26 && host.getPackageManager()
                 .hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
             add(R.drawable.touch_pip, R.string.touch_pip, this::enterMini);
